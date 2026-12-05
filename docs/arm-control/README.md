@@ -1,6 +1,6 @@
 # Arm/disarm control — design and implementation package
 
-Status: **Implemented and Verified on Hardware (v1.0.0; force-arming added in v1.1.0)**. Native panel arm/disarm control via `AlarmRegion.setArmMode` is implemented, fully tested, and confirmed on ARC3800H hardware. Opt-in arm control exposes whole-system and per-area `alarm_control_panel` entities with optional Home Assistant code verification.
+Status: **Implemented and Verified on Hardware (v1.0.0; force-arming added in v1.1.0, operator attribution in v1.1.2)**. Native panel arm/disarm control via `AlarmRegion.setArmMode` is implemented, fully tested, and confirmed on ARC3800H hardware. Opt-in arm control exposes whole-system and per-area `alarm_control_panel` entities with optional Home Assistant code verification.
 
 ## What was built
 
@@ -16,7 +16,7 @@ Opt-in control of the ARC's arm state from Home Assistant:
 - turned off by default, with an optional Home Assistant code for disarm (and,
   if wanted, arm).
 
-Shipped in v1.1.0 from Dahua's 2026 NetSDK (`dhnetsdk.dll`) and DoLynk Developer Documentation (live ARC3800H confirmation pending): forced arm past open zones (`detail.armOptions.profile = "Force"`, opt-in `force_arm` option, and `dahua_arc.arm` entity action).
+Shipped in v1.1.0 from Dahua's 2026 NetSDK (`dhnetsdk.dll`) and DoLynk Developer Documentation and verified on ARC3800H hardware: forced arm past open zones (`detail.armOptions.profile = "Force"`, opt-in `force_arm` option, and `dahua_arc.arm` entity action) and operator attribution (`detail.armOptions.name` set to `<User>-HA` or `"Home Assistant"`, v1.1.2).
 
 Still gated on hardware evidence: the second partial mode (`p2`) and exit/entry-delay states.
 

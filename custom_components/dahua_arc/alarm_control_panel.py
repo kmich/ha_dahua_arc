@@ -57,10 +57,12 @@ from .protocol.arming import (
     ArmArea,
 )
 from .protocol.control import (
+    MAX_OPERATOR_NAME_BYTES,
     ArmCommand,
     ArmMode,
     CommandOutcome,
     CommandResult,
+    truncate_utf8,
 )
 from .vendor.dahua import const as dahua_const
 
@@ -70,6 +72,7 @@ _LOGGER = logging.getLogger(__name__)
 # it behind a slow arm would run a stale disarm or arm later.
 PARALLEL_UPDATES = 0
 HOME_ASSISTANT = "Home Assistant"
+HA_OPERATOR_SUFFIX = "-HA"
 BAD_PASSWORD_CODE = 268632080  # DAHUA_ERRORS: invalid device password
 NO_PERMISSION_CODE = 268894210  # DAHUA_ERRORS: insufficient permissions
 
@@ -113,6 +116,22 @@ def panel_state(
     if len(states) == 1:
         return _STATE_MAP.get(states.pop()), False
     return AlarmControlPanelState.ARMED_CUSTOM_BYPASS, True
+
+
+def _format_ha_operator(user_name: str | None) -> str:
+    """Format an HA user display name as ``<User>-HA`` within ARC byte limits."""
+    cleaned = " ".join((user_name or "").split())
+    if not cleaned:
+        return HOME_ASSISTANT
+    if cleaned.endswith(HA_OPERATOR_SUFFIX):
+        base = cleaned[: -len(HA_OPERATOR_SUFFIX)].rstrip()
+    else:
+        base = cleaned
+    if not base:
+        return HOME_ASSISTANT
+    max_base_bytes = MAX_OPERATOR_NAME_BYTES - len(HA_OPERATOR_SUFFIX.encode("utf-8"))
+    base = truncate_utf8(base, max_base_bytes)
+    return f"{base}{HA_OPERATOR_SUFFIX}" if base else HOME_ASSISTANT
 
 
 def _error(key: str, **placeholders: object) -> HomeAssistantError:
@@ -196,6 +215,7 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
         self._limiter = arm_code.AttemptLimiter()
         self._last_command: dict[str, Any] | None = None
         self._ha_event_seq: int | None = None
+        self._ha_changed_by: str = HOME_ASSISTANT
 
     # -- state -------------------------------------------------------------
 
@@ -235,7 +255,7 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
         if self._ha_event_seq is None:
             return None
         newest = max(area.last_event_seq for area in self._areas)
-        return HOME_ASSISTANT if newest <= self._ha_event_seq else None
+        return self._ha_changed_by if newest <= self._ha_event_seq else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -300,6 +320,16 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
         context = getattr(self, "_context", None)
         return f"ha:{context.id}" if context is not None else ""
 
+    async def _async_operator_name(self) -> str:
+        context = getattr(self, "_context", None)
+        user_id = getattr(context, "user_id", None)
+        if not user_id:
+            return HOME_ASSISTANT
+        user = await self.hass.auth.async_get_user(user_id)
+        if user is None or user.system_generated:
+            return HOME_ASSISTANT
+        return _format_ha_operator(user.name)
+
     async def _async_command(
         self, mode: ArmMode, code: str | None, *, disarm: bool, force: bool = False
     ) -> None:
@@ -312,6 +342,7 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
         if all(area.raw_mode == mode for area in self._areas):
             return
 
+        operator_name = await self._async_operator_name()
         self._pending = "disarming" if disarm else "arming"
         self.async_write_ha_state()
         command = ArmCommand(
@@ -319,6 +350,7 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
             areas=self._target,
             force=bool(force) and not disarm,
             origin=self._context_id(),
+            operator_name=operator_name,
         )
         try:
             result = await self.hass.async_add_executor_job(controller.execute, command)
@@ -340,6 +372,7 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
         }
         if result.outcome is CommandOutcome.CONFIRMED:
             self._ha_event_seq = max(area.last_event_seq for area in self._areas)
+            self._ha_changed_by = result.command.operator_name or HOME_ASSISTANT
 
     def _area_names(self) -> str:
         return ", ".join(area.name for area in self._areas)

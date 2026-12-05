@@ -4,6 +4,13 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.1.2] - 2026-12-05
+
+### Fixed
+
+- **Operator attribution in ARC & DMSS logs**: `AlarmRegion.setArmMode` now always includes `detail.armOptions` (`profile: "Auto"` on normal arm/disarm, `profile: "Force"` when force-arming) with `name` set to `<User>-HA` for Home Assistant user contexts (falling back to `"Home Assistant"` for system or headless triggers, capped to 31 UTF-8 bytes), and updates the alarm panel's `changed_by` attribute to match. This prevents `#user1#` placeholders and shifted open-zone names in DMSS logs while keeping user display names out of diagnostics and logs.
+- **Live ARC3800H force-arm verification**: Confirmed on ARC3800H hardware that `detail.armOptions.profile = "Force"` arms past open zones and `detail.armOptions.name` populates DMSS operator logs.
+
 ## [1.1.1] - 2026-11-24
 
 ### Fixed

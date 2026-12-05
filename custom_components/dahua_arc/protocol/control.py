@@ -48,6 +48,16 @@ CONNECT_TIMEOUT_SECONDS = 12
 REPLY_TIMEOUT_SECONDS = 10
 WAIT_TIMEOUT_SECONDS = 10.0
 HISTORY_SIZE = 20
+DEFAULT_OPERATOR_NAME = "Home Assistant"
+MAX_OPERATOR_NAME_BYTES = 31
+
+
+def truncate_utf8(text: str, max_bytes: int = MAX_OPERATOR_NAME_BYTES) -> str:
+    """Truncate ``text`` to at most ``max_bytes`` UTF-8 bytes on a char boundary."""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    return encoded[:max_bytes].decode("utf-8", errors="ignore").rstrip()
 
 
 class CommandOutcome(StrEnum):
@@ -67,6 +77,8 @@ class ArmCommand:
     force: bool = False
     # Home Assistant context id, kept for diagnostics and never sent.
     origin: str = ""
+    # Operator display name sent to the ARC in detail.armOptions; omitted from diagnostics.
+    operator_name: str = ""
 
 
 @dataclass(slots=True)
@@ -234,27 +246,30 @@ def _build_alarm_region_params(
     - 'pwd': base64-encoded stored ARC device password.
     - 'mode': arm mode string ('D', 'p1', 'T', 'p2').
     - 'areas': 1-based area indexes (1..32).
-    - 'detail.armOptions': optional arming profile ('Force' to bypass open
-      zones when arming, verified in Dahua NetSDK).
+    - 'detail.armOptions': arming profile ('Force' to bypass open zones when
+      arming, otherwise 'Auto') and operator attribution ('name', capped to 31
+      UTF-8 bytes so ARC logs and DMSS notifications show the caller instead of
+      an empty '#user1#' placeholder).
     """
     b64_pwd = base64.b64encode(password.encode("utf-8")).decode("ascii")
     areas_1based = [a + 1 for a in sorted(command.areas)]
-    params: dict[str, Any] = {
+    profile = "Force" if (command.force and command.mode != "D") else "Auto"
+    raw_name = " ".join(command.operator_name.split())
+    name = (truncate_utf8(raw_name) if raw_name else "") or DEFAULT_OPERATOR_NAME
+    return {
         "pwd": b64_pwd,
         "mode": command.mode,
         "areas": areas_1based,
-    }
-    if command.force and command.mode != "D":
-        params["detail"] = {
+        "detail": {
             "armOptions": {
-                "profile": "Force",
+                "profile": profile,
                 "triggerMode": "Remote",
                 "id": 0,
-                "name": "",
+                "name": name,
                 "clientAddress": "",
             }
-        }
-    return params
+        },
+    }
 
 
 def _alarm_region_parse_reply(reply: dict[str, Any]) -> ReplyResult:
