@@ -15,7 +15,9 @@ import pytest
 from custom_components.dahua_arc.protocol.arming import ArmingTracker
 from custom_components.dahua_arc.protocol.control import (
     ARM_COMMAND_SPEC,
+    DEFAULT_OPERATOR_NAME,
     FAKE_COMMAND_SPEC,
+    MAX_OPERATOR_NAME_BYTES,
     ArmCommand,
     ArmController,
     CommandOutcome,
@@ -23,6 +25,7 @@ from custom_components.dahua_arc.protocol.control import (
     _build_alarm_region_params,
     _build_config_manager_params,
     _config_manager_parse_reply,
+    truncate_utf8,
 )
 from custom_components.dahua_arc.protocol.inventory import (
     extract_area_zones,
@@ -422,15 +425,31 @@ def test_build_alarm_region_params() -> None:
     params = _build_alarm_region_params(cmd, "pwd123")
     assert params["mode"] == "T"
     assert params["areas"] == [1]
-    assert "detail" not in params
+    assert params["detail"] == {
+        "armOptions": {
+            "profile": "Auto",
+            "triggerMode": "Remote",
+            "id": 0,
+            "name": DEFAULT_OPERATOR_NAME,
+            "clientAddress": "",
+        }
+    }
     assert base64.b64decode(params["pwd"]).decode("ascii") == "pwd123"
 
-    # Multi-area disarm uses stored device password and 1-based area indexes
+    # Multi-area disarm uses stored device password, 1-based area indexes, and Auto profile
     cmd_multi = ArmCommand(mode="D", areas=(0, 16))
     params_multi = _build_alarm_region_params(cmd_multi, "pwd123")
     assert params_multi["mode"] == "D"
     assert params_multi["areas"] == [1, 17]
-    assert "detail" not in params_multi
+    assert params_multi["detail"] == {
+        "armOptions": {
+            "profile": "Auto",
+            "triggerMode": "Remote",
+            "id": 0,
+            "name": DEFAULT_OPERATOR_NAME,
+            "clientAddress": "",
+        }
+    }
     assert base64.b64decode(params_multi["pwd"]).decode("ascii") == "pwd123"
 
     # Force-arm includes detail.armOptions.profile = "Force" for arm modes
@@ -442,16 +461,49 @@ def test_build_alarm_region_params() -> None:
                 "profile": "Force",
                 "triggerMode": "Remote",
                 "id": 0,
-                "name": "",
+                "name": DEFAULT_OPERATOR_NAME,
                 "clientAddress": "",
             }
         }
 
-    # Disarm ignores force=True
+    # Disarm ignores force=True and keeps Auto profile
     params_disarm_force = _build_alarm_region_params(
         ArmCommand(mode="D", areas=(0,), force=True), "pwd123"
     )
-    assert "detail" not in params_disarm_force
+    assert params_disarm_force["detail"]["armOptions"]["profile"] == "Auto"
+
+
+def test_build_alarm_region_operator_name_and_redaction(rig: Rig) -> None:
+    params = _build_alarm_region_params(
+        ArmCommand(mode="p1", areas=(0,), operator_name="  Konstantinos-HA  "), "pwd123"
+    )
+    assert params["detail"]["armOptions"]["name"] == "Konstantinos-HA"
+
+    blank = _build_alarm_region_params(
+        ArmCommand(mode="p1", areas=(0,), operator_name="   \t\n  "), "pwd123"
+    )
+    assert blank["detail"]["armOptions"]["name"] == DEFAULT_OPERATOR_NAME
+
+    # Multi-byte UTF-8 truncation never exceeds MAX_OPERATOR_NAME_BYTES or splits chars
+    greek_long = "Κωνσταντίνος Παπαδόπουλος-HA"
+    truncated = truncate_utf8(greek_long)
+    assert len(truncated.encode("utf-8")) <= MAX_OPERATOR_NAME_BYTES
+    truncated.encode("utf-8").decode("utf-8")
+    params_long = _build_alarm_region_params(
+        ArmCommand(mode="p1", areas=(0,), operator_name=greek_long), "pwd123"
+    )
+    name_out = params_long["detail"]["armOptions"]["name"]
+    assert len(name_out.encode("utf-8")) <= MAX_OPERATOR_NAME_BYTES
+
+    # Operator display names stay out of diagnostics history
+    controller = rig.build(spec=ARM_COMMAND_SPEC, allow_fake_spec=False)
+    res = controller.execute(
+        ArmCommand(mode="p1", areas=(0,), operator_name="Konstantinos-HA")
+    )
+    assert res.outcome == CommandOutcome.CONFIRMED
+    assert rig.arc.arm_requests[-1]["detail"]["armOptions"]["name"] == "Konstantinos-HA"
+    assert "Konstantinos" not in json.dumps(res.to_dict())
+    assert "Konstantinos" not in json.dumps(controller.diagnostics())
 
 
 def test_parse_alarm_region_reply() -> None:
@@ -582,7 +634,7 @@ def test_force_arm_bypasses_open_zones_with_real_spec(rig: Rig) -> None:
             "profile": "Force",
             "triggerMode": "Remote",
             "id": 0,
-            "name": "",
+            "name": DEFAULT_OPERATOR_NAME,
             "clientAddress": "",
         }
     }

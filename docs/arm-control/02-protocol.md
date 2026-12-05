@@ -2,10 +2,10 @@
 
 The integration's protocol knowledge is evidence-based (see `CONTRIBUTING.md`).
 `AlarmRegion.setArmMode` was traced from Dahua NetSDK and verified on ARC3800H
-hardware in [§2d](#2d-resolution--hardware-verification-2026-11-02) (with
-`detail.armOptions.profile = "Force"` added in `v1.1.0` from Dahua's 2026 NetSDK;
-live ARC3800H confirmation pending). Sections 1–2c and 3–4 preserve the Phase 0
-discovery history.
+hardware in [§2d](#2d-resolution--hardware-verification-2026-11-02), with
+`detail.armOptions.profile = "Force"` and `detail.armOptions.name` operator
+attribution verified on ARC3800H hardware. Sections 1-2c and 3-4 preserve the
+Phase 0 discovery history.
 
 ## 1. Verified on ARC3800H hardware (already used by the read path)
 
@@ -150,16 +150,16 @@ By disassembling Dahua NetSDK (`dhnetsdk.dll` / `avnetsdk.dll`) using Capstone, 
     "areas": [1, 2, ..., 32],
     "detail": {
       "armOptions": {
-        "profile": "Force",
+        "profile": "Auto" | "Force",
         "triggerMode": "Remote",
         "id": 0,
-        "name": "",
+        "name": "<User>-HA | Home Assistant",
         "clientAddress": ""
       }
     }
   }
   ```
-  The `detail.armOptions` object is optional and is included when force-arming past open zones (`profile: "Force"`), as traced in Dahua's 2026 `DoLynkInstaller\RemoteControl\dhnetsdk.dll` request serializer (`0x109c8b60`) and `DoLynk+Developer+Document.zip` (`armOptions.profile=Force`).
+  `detail.armOptions` is traced from Dahua's 2026 `DoLynkInstaller\RemoteControl\dhnetsdk.dll` request serializer (`0x109c8b60`) and `DoLynk+Developer+Document.zip` (`armOptions.profile=Force`) and verified on ARC3800H hardware. Passing `profile` (`"Force"` to bypass open zones when arming, `"Auto"` otherwise) together with a non-empty `name` (`<User>-HA` when triggered with an HA user context, or `"Home Assistant"`, capped to 31 UTF-8 bytes) attributes the event on the ARC and prevents `#user1#` or shifted open-zone names in DMSS logs.
 - **Reply payload**:
   ```json
   {
@@ -196,8 +196,9 @@ By disassembling Dahua NetSDK (`dhnetsdk.dll` / `avnetsdk.dll`) using Capstone, 
   - Area 17 ("Swimming pool") armed (`p1`) and disarmed (`D`) successfully with `armResult: 0`.
   - Whole-system disarm with `areas: [1..17]` successfully confirmed with `armResult: 0`.
   - Authoritative `AreaArmModeChange` events generated immediately without errors.
-- Traced from Dahua 2026 `DoLynkInstaller\RemoteControl\dhnetsdk.dll` and DoLynk Developer Documentation (read-only panel checks on the owner's ARC3800H show `"SupportArmProfile": true` in `AlarmRegion.getCaps` and `"ArmingWithFault": {"Enable": true}` in `AreaArmMode`; live force-arm hardware testing pending):
-  - `detail.armOptions.profile = "Force"` for bypassing open zones when arming.
+- Traced from Dahua 2026 `DoLynkInstaller\RemoteControl\dhnetsdk.dll` and DoLynk Developer Documentation (read-only panel checks on the owner's ARC3800H show `"SupportArmProfile": true` in `AlarmRegion.getCaps` and `"ArmingWithFault": {"Enable": true}` in `AreaArmMode`) and live-tested on ARC3800H:
+  - `detail.armOptions.profile = "Force"` bypasses open zones when arming on ARC3800H hardware.
+  - `detail.armOptions.name` (`<User>-HA` or `"Home Assistant"`) populates the ARC/DMSS operator display name instead of `#user1#` or shifted zone names.
   - `detail[].ZoneAbnormal[]`, `detail[].AlarmSource[]`, and `DeviceFault[]` reply parsing.
 
 ## 3. Candidate methods (hypotheses, unverified)
@@ -297,7 +298,7 @@ implementation PR.
 |---|---|---|
 | Arm / Disarm method | `AlarmRegion.setArmMode` | Verified on ARC3800H hardware (`v1.0.0`) |
 | Instance service? | `False` (static RPC) | Verified on hardware |
-| Params shape | `{"pwd": "<b64>", "mode": "<mode>", "areas": [1..32]}` plus optional `"detail": {"armOptions": {"profile": "Force", "triggerMode": "Remote", "id": 0, "name": "", "clientAddress": ""}}` | Core fields verified on hardware; `detail.armOptions` (`profile: "Force"`) traced from 2026 `dhnetsdk.dll` + DoLynk docs (live force-arm test pending) |
+| Params shape | `{"pwd": "<b64>", "mode": "<mode>", "areas": [1..32], "detail": {"armOptions": {"profile": "Auto" \| "Force", "triggerMode": "Remote", "id": 0, "name": "<User>-HA \| Home Assistant", "clientAddress": ""}}}` | Verified on ARC3800H hardware (`detail.armOptions` serializer traced from 2026 `dhnetsdk.dll` + DoLynk docs) |
 | Mode codes | `D` Disarmed, `p1` Home/Stay, `T` Away | Verified on hardware (`p2` unverified) |
 | Password/PIN in RPC params? | Required (`pwd`: ASCII Base64 stored ARC device password; the optional HA code is never sent to the ARC) | Verified on hardware |
 | Success / refusal reply | `{"result": true, "params": {"armResult": 0}}`; refusal carries `armResult != 0`, `detail[].ZoneAbnormal[]` / `AlarmSource[]`, and optional `DeviceFault[]` | `armResult: 0` verified on hardware; `ZoneAbnormal`/`DeviceFault` parser traced from 2026 `dhnetsdk.dll` |

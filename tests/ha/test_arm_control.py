@@ -16,7 +16,11 @@ from unittest.mock import patch
 
 import pytest
 from custom_components.dahua_arc import arm_code
-from custom_components.dahua_arc.alarm_control_panel import panel_state
+from custom_components.dahua_arc.alarm_control_panel import (
+    HOME_ASSISTANT,
+    _format_ha_operator,
+    panel_state,
+)
 from custom_components.dahua_arc.const import (
     CONF_ARC_SERIAL,
     CONF_ARM_CODE_ACK_NO_CODE,
@@ -33,18 +37,20 @@ from custom_components.dahua_arc.diagnostics import async_get_config_entry_diagn
 from custom_components.dahua_arc.protocol.arming import ArmArea
 from custom_components.dahua_arc.protocol.control import (
     ARM_COMMAND_SPEC,
+    MAX_OPERATOR_NAME_BYTES,
     ArmCommand,
     CommandOutcome,
     CommandResult,
     CommandSpec,
 )
 from custom_components.dahua_arc.repairs import async_create_fix_flow
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.components.alarm_control_panel import DATA_COMPONENT
 from homeassistant.components.alarm_control_panel import (
     AlarmControlPanelState as State,
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -103,12 +109,20 @@ class Harness:
     def entity(self, unique_id: str):
         return self.hass.data[DATA_COMPONENT].get_entity(self.entity_id(unique_id))
 
-    async def call(self, action: str, unique_id: str = SYSTEM_UID, **data: Any):
+    async def call(
+        self,
+        action: str,
+        unique_id: str = SYSTEM_UID,
+        *,
+        context: Context | None = None,
+        **data: Any,
+    ):
         return await self.hass.services.async_call(
             "alarm_control_panel",
             action,
             {"entity_id": self.entity_id(unique_id), **data},
             blocking=True,
+            context=context,
         )
 
     def requests(self) -> list[dict[str, Any]]:
@@ -725,3 +739,67 @@ async def test_ha_code_is_never_sent_to_arc_panel(hass: HomeAssistant) -> None:
             decoded = base64.b64decode(req["pwd"]).decode("utf-8")
             assert decoded == DATA[CONF_PASSWORD]
             assert decoded != CODE
+
+
+@pytest.mark.parametrize(
+    ("raw_name", "expected"),
+    [
+        (None, HOME_ASSISTANT),
+        ("", HOME_ASSISTANT),
+        ("   ", HOME_ASSISTANT),
+        ("Konstantinos", "Konstantinos-HA"),
+        ("Eirini", "Eirini-HA"),
+        ("Konstantinos-HA", "Konstantinos-HA"),
+        ("-HA", HOME_ASSISTANT),
+        ("  Eirini   Test  ", "Eirini Test-HA"),
+    ],
+)
+def test_format_ha_operator(raw_name: str | None, expected: str) -> None:
+    assert _format_ha_operator(raw_name) == expected
+
+
+def test_format_ha_operator_preserves_suffix_for_long_unicode_name() -> None:
+    formatted = _format_ha_operator("Κωνσταντίνος Παπαδόπουλος")
+    assert formatted.endswith("-HA")
+    assert len(formatted.encode("utf-8")) <= MAX_OPERATOR_NAME_BYTES
+
+
+async def test_operator_name_follows_ha_user_context(hass: HomeAssistant) -> None:
+    konstantinos = await hass.auth.async_create_user(
+        "Konstantinos", group_ids=[GROUP_ID_ADMIN]
+    )
+    eirini = await hass.auth.async_create_user("Eirini", group_ids=[GROUP_ID_USER])
+    bot = await hass.auth.async_create_system_user("Bot", group_ids=[GROUP_ID_ADMIN])
+
+    async with harness(hass, spec=ARM_COMMAND_SPEC) as h:
+        await h.call("alarm_arm_home", context=Context(user_id=konstantinos.id))
+        await hass.async_block_till_done()
+        arm_req = h.requests()[-1]["detail"]["armOptions"]
+        assert arm_req["profile"] == "Auto"
+        assert arm_req["name"] == "Konstantinos-HA"
+        assert h.attributes(SYSTEM_UID)["changed_by"] == "Konstantinos-HA"
+
+        await h.call("alarm_disarm", context=Context(user_id=eirini.id))
+        await hass.async_block_till_done()
+        disarm_req = h.requests()[-1]["detail"]["armOptions"]
+        assert disarm_req["profile"] == "Auto"
+        assert disarm_req["name"] == "Eirini-HA"
+        assert h.attributes(SYSTEM_UID)["changed_by"] == "Eirini-HA"
+
+        await h.call("alarm_arm_away", context=Context(user_id=bot.id))
+        await hass.async_block_till_done()
+        bot_req = h.requests()[-1]["detail"]["armOptions"]
+        assert bot_req["name"] == HOME_ASSISTANT
+        assert h.attributes(SYSTEM_UID)["changed_by"] == HOME_ASSISTANT
+
+        await h.call("alarm_disarm", context=Context())
+        await hass.async_block_till_done()
+        anon_req = h.requests()[-1]["detail"]["armOptions"]
+        assert anon_req["name"] == HOME_ASSISTANT
+        assert h.attributes(SYSTEM_UID)["changed_by"] == HOME_ASSISTANT
+
+        with patch.object(h.hub, "refresh_arm_state_probe"):
+            diag = await async_get_config_entry_diagnostics(hass, h.entry)
+        diag_json = json.dumps(diag)
+        assert "Konstantinos" not in diag_json
+        assert "Eirini" not in diag_json
