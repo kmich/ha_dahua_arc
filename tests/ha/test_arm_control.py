@@ -605,14 +605,13 @@ async def test_repair_issue_when_enabled_without_a_code(hass: HomeAssistant) -> 
             hass, issue_id, {"entry_id": h.entry.entry_id}
         )
         flow.hass = hass
-        flow.issue_id = issue_id
         flow.data = {"entry_id": h.entry.entry_id}
         result = await flow.async_step_init()
         assert result["step_id"] == "confirm"
         result = await flow.async_step_confirm({})
         assert result["type"] == "create_entry"
         assert h.entry.options[CONF_ARM_CODE_ACK_NO_CODE] is True
-        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+        # Home Assistant's flow manager (not the flow) deletes the issue on finish.
 
 
 async def test_no_repair_issue_when_a_code_is_set(hass: HomeAssistant) -> None:

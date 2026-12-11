@@ -10,13 +10,11 @@ except ImportError:
         FlowResult as RepairsFlowResult,  # type: ignore[attr-defined]
     )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
 
 from .const import (
     CONF_ARM_CODE_ACK_NO_CODE,
     CONF_ENABLE_RESEARCH_FEATURES,
     DEFAULT_ENABLE_RESEARCH_FEATURES,
-    DOMAIN,
     ISSUE_ARM_CONTROL_WITHOUT_CODE,
     ISSUE_RESEARCH_ENABLED,
 )
@@ -45,7 +43,6 @@ class DisableResearchFeaturesRepairFlow(RepairsFlow):
         options[CONF_ENABLE_RESEARCH_FEATURES] = DEFAULT_ENABLE_RESEARCH_FEATURES
         self.hass.config_entries.async_update_entry(entry, options=options)
         await self.hass.config_entries.async_reload(entry.entry_id)
-        ir.async_delete_issue(self.hass, DOMAIN, self.issue_id)
         return self.async_create_entry(title="", data={})
 
 
@@ -75,7 +72,6 @@ class ArmControlWithoutCodeRepairFlow(RepairsFlow):
         self.hass.config_entries.async_update_entry(
             entry, options={**entry.options, CONF_ARM_CODE_ACK_NO_CODE: True}
         )
-        ir.async_delete_issue(self.hass, DOMAIN, self.issue_id)
         return self.async_create_entry(title="", data={})
 
 
