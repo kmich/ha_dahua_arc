@@ -605,7 +605,6 @@ async def test_repair_issue_when_enabled_without_a_code(hass: HomeAssistant) -> 
             hass, issue_id, {"entry_id": h.entry.entry_id}
         )
         flow.hass = hass
-        flow.issue_id = issue_id
         flow.data = {"entry_id": h.entry.entry_id}
         result = await flow.async_step_init()
         assert result["step_id"] == "confirm"

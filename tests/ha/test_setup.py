@@ -578,6 +578,11 @@ async def test_remove_device_only_when_no_longer_on_the_arc(
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+def _di(info, key):
+    """Read a DeviceInfo field (dataclass in newer HA, TypedDict in older)."""
+    return getattr(info, key) if hasattr(info, key) else info[key]
+
+
 async def test_research_mode_entities_and_repair(hass: HomeAssistant) -> None:
     entry = _entry(hass, options={CONF_ENABLE_RESEARCH_FEATURES: True})
     hub = make_hub(research=True)
@@ -603,7 +608,6 @@ async def test_research_mode_entities_and_repair(hass: HomeAssistant) -> None:
 
         flow = await async_create_fix_flow(hass, issue_id, {"entry_id": entry.entry_id})
         flow.hass = hass
-        flow.issue_id = issue_id
         flow.data = {"entry_id": entry.entry_id}
         result = await flow.async_step_init()
         assert result["step_id"] == "confirm"
@@ -688,7 +692,7 @@ async def test_zone_binary_sensor_naming_and_dedication(hass: HomeAssistant) -> 
         hub, "uid", single_zone, default_name=entry
     )
     assert is_dedicated is True
-    assert info["name"] == "Front Door Contact"
+    assert _di(info, "name") == "Front Door Contact"
     sensor_added = DahuaArcZoneBinarySensor(hub, entry, single_zone)
     assert sensor_added._attr_name is None
 
@@ -727,8 +731,8 @@ async def test_zone_binary_sensor_naming_and_dedication(hass: HomeAssistant) -> 
     )
     assert is_dedicated_a is False
     assert is_dedicated_b is False
-    assert info_a["name"] == "Dual Input Board"
-    assert info_b["name"] == "Dual Input Board"
+    assert _di(info_a, "name") == "Dual Input Board"
+    assert _di(info_b, "name") == "Dual Input Board"
     sensor_a = DahuaArcZoneBinarySensor(hub, entry, shared_zone_a)
     sensor_b = DahuaArcZoneBinarySensor(hub, entry, shared_zone_b)
     assert sensor_a._attr_name == "Board Input 1"
@@ -748,16 +752,16 @@ async def test_zone_binary_sensor_naming_and_dedication(hass: HomeAssistant) -> 
         hub, "uid", root_zone, default_name=entry
     )
     assert is_dedicated_root is False
-    assert info_root["name"] == "My Alarm System"
-    assert info_root["model"] == hub.device_type
+    assert _di(info_root, "name") == "My Alarm System"
+    assert _di(info_root, "model") == hub.device_type
     sensor_root = DahuaArcZoneBinarySensor(hub, entry, root_zone)
     assert sensor_root._attr_name == "Panel Wired Loop 1"
 
     # 5. Root device naming preserves readable title or falls back to "Alarm Panel"
     fallback_info = root_device_info(hub, "uid")
-    assert fallback_info["name"] == "Alarm Panel"
-    assert fallback_info["model"] == hub.device_type
+    assert _di(fallback_info, "name") == "Alarm Panel"
+    assert _di(fallback_info, "model") == hub.device_type
 
     titled_info = root_device_info(hub, "uid", entry)
-    assert titled_info["name"] == "My Alarm System"
-    assert titled_info["model"] == hub.device_type
+    assert _di(titled_info, "name") == "My Alarm System"
+    assert _di(titled_info, "model") == hub.device_type
