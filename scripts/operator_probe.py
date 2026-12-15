@@ -467,6 +467,51 @@ def summarize_arm_event(
     }
 
 
+MAX_OTHER_EVENTS = 500
+_SMALL_INT_MAX = 99
+
+
+def summarize_other_event(
+    event: dict[str, Any], classifier: ValueClassifier, elapsed: float, seq: int
+) -> dict[str, Any]:
+    """Summarize a non-arm event (e.g. a detector's motion) without retaining PII.
+
+    Keeps the code, action, event index, the redacted shape of ``Data`` and the
+    raw value of small non-negative integers and booleans in top-level ``Data``
+    fields (zone / detector indexes), but never strings or large numbers.
+    """
+    raw_action = str(event.get("Action") or "")
+    raw_index = event.get("Index")
+    raw_data = event.get("Data")
+    data = raw_data if isinstance(raw_data, dict) else {}
+    small: dict[str, Any] = {}
+    for key, value in data.items():
+        name = str(key) if FIELD_NAME_RE.match(str(key)) else "<non_id_key>"
+        if isinstance(value, bool):
+            small[name] = value
+        elif isinstance(value, int) and 0 <= value <= _SMALL_INT_MAX:
+            small[name] = value
+    return {
+        "seq": seq,
+        "t_plus_s": round(elapsed, 1),
+        "code": str(event.get("Code") or "")
+        if SAFE_TOKEN_RE.match(str(event.get("Code") or ""))
+        else "<other>",
+        "action": raw_action if raw_action in ALLOWED_ACTIONS else "<other>",
+        "index": raw_index
+        if isinstance(raw_index, int) and not isinstance(raw_index, bool)
+        else None,
+        "data_structure": structure_of(raw_data),
+        "small_values": dict(sorted(small.items())),
+        "fields": {
+            (
+                str(k) if FIELD_NAME_RE.match(str(k)) else "<non_id_key>"
+            ): classifier.classify(v)
+            for k, v in sorted(data.items(), key=lambda item: str(item[0]))
+        },
+    }
+
+
 def _read_reference_tables(
     transport: ReadOnlyTransport, matcher: ReferenceMatcher
 ) -> dict[str, Any]:
@@ -585,6 +630,9 @@ def run_probe(
     classifier = ValueClassifier(matcher)
     observed_codes: Counter[str] = Counter()
     arm_events: list[dict[str, Any]] = []
+    other_events: list[dict[str, Any]] = []
+    capture_other = bool(getattr(args, "capture_other_events", False))
+    listen_started = time.monotonic()
     stopped_early = False
 
     transport = ReadOnlyTransport(args.host, args.port, timeout=12.0, factory=factory)
@@ -642,6 +690,15 @@ def run_probe(
                     safe_code = raw_code if SAFE_TOKEN_RE.match(raw_code) else "<other>"
                     observed_codes[safe_code] += 1
                     if raw_code not in ARM_EVENT_CODES:
+                        if capture_other and len(other_events) < MAX_OTHER_EVENTS:
+                            other_events.append(
+                                summarize_other_event(
+                                    event,
+                                    classifier,
+                                    time.monotonic() - listen_started,
+                                    len(other_events) + 1,
+                                )
+                            )
                         continue
                     summary = summarize_arm_event(event, classifier)
                     arm_events.append(summary)
@@ -672,6 +729,7 @@ def run_probe(
         "reference_tables": reference_tables,
         "observed_event_codes": dict(sorted(observed_codes.items())),
         "arm_events": arm_events,
+        **({"other_events": other_events} if capture_other else {}),
     }
 
 
@@ -701,6 +759,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         type=int,
         default=0,
         help="stop automatically after N arm/disarm/failure events (default 0 = wait for --listen)",
+    )
+    parser.add_argument(
+        "--capture-other-events",
+        action="store_true",
+        help=(
+            "also record a redacted summary of every non-arm event (for example a "
+            "detector's motion event: code, action, index, Data shape, small "
+            "integers/booleans only; strings are never written). Still read-only."
+        ),
     )
     parser.add_argument(
         "--out",

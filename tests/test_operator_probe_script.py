@@ -481,3 +481,54 @@ def test_main_requires_password_and_writes_redacted_out(
     parsed = json.loads(written)
     assert parsed["read_only"] is True
     assert len(parsed["arm_events"]) == 1
+
+
+def test_capture_other_events_records_redacted_motion_shape(
+    probe: ModuleType,
+) -> None:
+    arc = _arc_with_users()
+    events = [
+        {
+            "Action": "Start",
+            "Code": "WPANMotionDetect",
+            "Index": 7,
+            "Data": {
+                "Zone": 2,
+                "Active": True,
+                "Name": "Alice Staff",
+                "SerialNo": "SN123456789012345",
+                "Big": 1234567,
+            },
+        },
+    ]
+    args = probe.parse_args(
+        ["--host", "192.0.2.10", "--listen", "2", "--capture-other-events"]
+    )
+    with arc.patch():
+        try:
+            _schedule_events(arc, events)
+            report = probe.run_probe(args, PASSWORD, emit=lambda _: None)
+        finally:
+            arc.close_timers()
+
+    assert set(arc.calls) <= ALLOWED_READ_ONLY_CALLS
+    assert arc.arm_requests == []
+    (event,) = report["other_events"]
+    assert event["code"] == "WPANMotionDetect"
+    assert event["action"] == "Start"
+    assert event["index"] == 7
+    assert event["small_values"] == {"Active": True, "Zone": 2}
+    rendered = json.dumps(report)
+    for pii in ("Alice Staff", "SN123456789012345", "1234567"):
+        assert pii not in rendered
+
+
+def test_other_events_absent_without_flag(probe: ModuleType) -> None:
+    arc = _arc_with_users()
+    args = probe.parse_args(["--host", "192.0.2.10", "--listen", "1"])
+    with arc.patch():
+        try:
+            report = probe.run_probe(args, PASSWORD, emit=lambda _: None)
+        finally:
+            arc.close_timers()
+    assert "other_events" not in report
