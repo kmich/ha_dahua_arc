@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.1.3] - 2026-12-15
+
+### Fixed
+
+- **ARD2631E-W2 curtain PIR detectors (#71)**: Wireless detectors reporting `SenseMethod: Curtain` are now classified as motion inputs and exposed as primary alarm inputs, instead of `unclassified_physical` with the "exposed no primary alarm inputs" repair. Realtime motion event mapping for these detectors is not included yet; it needs a captured event payload.
+
 ## [1.1.2] - 2026-12-05
 
 ### Fixed
