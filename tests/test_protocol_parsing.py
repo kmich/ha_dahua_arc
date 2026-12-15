@@ -91,6 +91,8 @@ def test_record_classification() -> None:
     assert not inventory.record_is_physical(placeholder)
     assert inventory.classify_alarm_record(placeholder) == "placeholder"
     assert inventory.classify_alarm_record(_cfg(SenseMethod="PIRCam")) == "motion"
+    # Issue #71: ARD2631E-W2 curtain PIR reports SenseMethod=Curtain.
+    assert inventory.classify_alarm_record(_cfg(SenseMethod="Curtain")) == "motion"
     assert (
         inventory.classify_alarm_record(
             _cfg(SenseMethod="MultiIOTransmitterP", Level2="3")
