@@ -487,9 +487,9 @@ def summarize_other_event(
     small: dict[str, Any] = {}
     for key, value in data.items():
         name = str(key) if FIELD_NAME_RE.match(str(key)) else "<non_id_key>"
-        if isinstance(value, bool):
-            small[name] = value
-        elif isinstance(value, int) and 0 <= value <= _SMALL_INT_MAX:
+        if isinstance(value, bool) or (
+            isinstance(value, int) and 0 <= value <= _SMALL_INT_MAX
+        ):
             small[name] = value
     return {
         "seq": seq,
