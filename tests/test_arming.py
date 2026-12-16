@@ -626,6 +626,22 @@ def test_engine_routes_alarm_local_to_tracker_and_pircam_zone() -> None:
     assert tracker.areas[2].alarm is False
 
 
+def test_curtain_pir_alarm_local_start_stop_drives_motion_zone() -> None:
+    """Issue #71: ARD2631E-W2 reports motion as AlarmLocal Start/Stop by Index."""
+    tracker, _ = _tracker()
+    curtain = Zone(
+        index=1,
+        name="Hall Curtain",
+        sense_method="Curtain",
+        classification="motion",
+    )
+    engine = StateEngine({1: curtain}, arming=tracker)
+    engine.begin_generation(1)
+
+    engine._apply_event(_alarm(1, [0], DevType="ARD2631E-W2", SenseMethod="Curtain"))
+    assert curtain.active is True
+
+
 # -- wait_for_outcome (used by the arm controller) ---------------------------
 
 
