@@ -428,8 +428,10 @@ class DahuaArcRadioTamper(DahuaArcRadioBase):
 
     @property
     def is_on(self) -> bool | None:
-        return (
-            None
-            if self.zone is None or self.zone.tamper is None
-            else bool(self.zone.tamper)
-        )
+        if self.zone is None:
+            return None
+        # A wireless detector reports its cover switch as a SensorAbnormal
+        # Start/Stop event, which the periodic snapshot can miss (#71).
+        if self.zone.sensor_fault:
+            return True
+        return None if self.zone.tamper is None else bool(self.zone.tamper)

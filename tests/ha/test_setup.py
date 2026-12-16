@@ -473,6 +473,33 @@ async def test_phantom_cleanup_only_removes_placeholders_and_peripherals(
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_radio_tamper_follows_sensor_abnormal_events(
+    hass: HomeAssistant,
+) -> None:
+    entry = _entry(hass)
+    hub = make_hub()
+    await _setup(hass, entry, hub)
+
+    registry = er.async_get(hass)
+    (tamper_id,) = [
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if entity.unique_id.endswith("_tamper")
+        and hass.states.get(entity.entity_id).attributes["alarm_index"] == HALL_PIRCAM
+    ]
+    assert hass.states.get(tamper_id).state == STATE_OFF
+
+    event = {"Code": "SensorAbnormal", "Index": HALL_PIRCAM, "Data": {}}
+    hub.engine._apply_event({**event, "Action": "Start"})
+    await hass.async_block_till_done()
+    assert hass.states.get(tamper_id).state == "on"
+
+    hub.engine._apply_event({**event, "Action": "Stop"})
+    await hass.async_block_till_done()
+    assert hass.states.get(tamper_id).state == STATE_OFF
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_wired_zone_fault_sensor_follows_sensor_abnormal_events(
     hass: HomeAssistant,
 ) -> None:
