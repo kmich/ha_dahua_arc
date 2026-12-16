@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [Unreleased]
+
+### Fixed
+
+- **Wireless detector tamper (#71)**: The radio **Tamper** sensor now turns on while the ARC reports a `SensorAbnormal` event for that detector, such as an opened cover, instead of relying only on the periodic status snapshot.
+
 ## [1.1.3] - 2026-12-15
 
 ### Fixed
