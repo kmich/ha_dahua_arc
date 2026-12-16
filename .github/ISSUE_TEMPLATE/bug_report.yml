@@ -14,7 +14,7 @@ body:
     id: integration_version
     attributes:
       label: Integration version
-      placeholder: "e.g. 0.1.0"
+      placeholder: "e.g. 1.1.4"
     validations:
       required: true
 
@@ -50,6 +50,7 @@ body:
         - Wired ARC input
         - Wired MultiIO input
         - Wireless sensor
+        - Arm / disarm control
         - Config flow / authentication
         - Area assignment
         - Diagnostics / repairs
