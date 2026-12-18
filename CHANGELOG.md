@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.1.6] - 2026-12-18
+
+### Fixed
+
+- **ARD2231-W2 dual-tech detector (#78)**: detectors reporting `SenseMethod=DoubleMethod` are now classified as motion sensors instead of unclassified devices, so they get a motion entity and the "no primary alarm inputs" repair no longer appears. Unconfirmed on hardware; reports welcome on #78.
+
 ## [1.1.5] - 2026-12-18
 
 ### Changed

@@ -20,7 +20,7 @@ In default operation without arm control enabled, the integration runs read-only
 - Alarms are shown read-only, from the ARC's `AlarmLocal` events: an **Alarm** binary sensor for the whole system and an **<area> alarm** binary sensor for every enabled Dahua area. An area's alarm turns on when a zone triggers it and stays on until the area is disarmed (or the ARC sends `AlarmClear`), even after the input restores. Attributes list the zones that triggered it, with times. Verified on hardware for an instant-zone intrusion while armed Home, and for a 24-hour zone while disarmed. `SensorAbnormal` faults are not counted as alarms; see the **Fault** and **Tamper** sensors above.
 - The ARC has no readable "alarm in progress" table, so alarm state comes from events alone. It is **unknown** until the area's arm state is known, then off until an alarm arrives. An alarm that is on when the realtime stream reconnects stays on until a table read shows the area disarmed. An alarm that *starts* while Home Assistant is disconnected is not reported.
 - The integration supports native alarm-control-panel entities with optional Home Assistant code verification over the local DHIP protocol. Arming and disarming actions are confirmed from the ARC's authoritative `AreaArmModeChange` events.
-- Wireless PIR motion is observable via armed `AlarmLocal` events (with a 5s hold timer) for standard PIR (`PassiveInfrared` / ARD1233), curtain PIR (`Curtain` / ARD2631E-W2) and PIRCam (`ARD1731-W2`) sensors. Intrusion media capture is PIRCam only.
+- Wireless PIR motion is observable via armed `AlarmLocal` events (with a 5s hold timer) for standard PIR (`PassiveInfrared` / ARD1233), curtain PIR (`Curtain` / ARD2631E-W2), dual-tech (`DoubleMethod` / ARD2231-W2) and PIRCam (`ARD1731-W2`) sensors. Intrusion media capture is PIRCam only.
 
 ## Installation
 
@@ -137,7 +137,7 @@ The fuller dashboard example is in [docs/arm-control/04-frontend.md](docs/arm-co
 
 ## Wireless PIRs and PIRCam observability
 
-- **Motion observability**: Standard wireless PIRs (`PassiveInfrared` / ARD1233), curtain PIRs (`Curtain` / ARD2631E-W2) and PIRCam detectors (`ARD1731-W2`) report real-time motion when armed (`AlarmLocal`), held with a 5-second hold timer to ensure automations reliably detect state pulses.
+- **Motion observability**: Standard wireless PIRs (`PassiveInfrared` / ARD1233), curtain PIRs (`Curtain` / ARD2631E-W2), dual-tech detectors (`DoubleMethod` / ARD2231-W2) and PIRCam detectors (`ARD1731-W2`) report real-time motion when armed (`AlarmLocal`), held with a 5-second hold timer to ensure automations reliably detect state pulses.
 - **Walk-test sensitivity testing**: Research mode allows starting and stopping detector sensitivity tests on demand via `LowRateWPAN`.
 - **Media rescue & snapshot camera**: Armed PIRCam intrusion events capture media (`last_alarm_temp_path` and `last_alarm_file_path`) and cache the recordings and snapshots in memory before the ARC clears its transient `/var/tmp` storage. The camera entity exposes `last_alarm_time`, `media_type`, and `file_path`.
 
