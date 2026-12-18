@@ -51,6 +51,17 @@ class WPANResearchPoller:
             and zone.classification == "motion"
             and zone.level1 is not None
         }
+        if not self.zones:
+            # No wireless motion sensor: sample any paired wireless detector
+            # instead (e.g. a door contact), so research mode still records its
+            # accessory status. The motion mapping below skips non-motion zones.
+            self.zones = {
+                idx: zone
+                for idx, zone in zones.items()
+                if not zone.is_multiio
+                and zone.level1 is not None
+                and zone.level1 in radio_devices
+            }
         self.radio_devices = radio_devices
         self.engine = engine
         self.stop_event = threading.Event()

@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.1.5] - 2026-12-18
+
+### Changed
+
+- **Research mode (#76)**: the LowRateWPAN poller now also samples paired wireless detectors when the system has no wireless motion sensor (for example a door contact such as the ARD324-W2), so its accessory status is recorded in diagnostics.
+
 ## [1.1.4] - 2026-12-16
 
 ### Fixed
