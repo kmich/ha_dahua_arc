@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [Unreleased]
+
+### Fixed
+
+- **ARD2231-W2 dual-technology PIR detectors (#78)**: Wireless detectors reporting `SenseMethod: DoubleMethod` are now classified as motion inputs and exposed as primary alarm inputs, instead of `unclassified_physical` with the "exposed no primary alarm inputs" repair. Realtime motion is expected through armed `AlarmLocal` events like the other wireless PIRs, but has not been captured on hardware yet.
+
 ## [1.1.5] - 2026-12-18
 
 ### Changed

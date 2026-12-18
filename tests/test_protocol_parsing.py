@@ -93,6 +93,8 @@ def test_record_classification() -> None:
     assert inventory.classify_alarm_record(_cfg(SenseMethod="PIRCam")) == "motion"
     # Issue #71: ARD2631E-W2 curtain PIR reports SenseMethod=Curtain.
     assert inventory.classify_alarm_record(_cfg(SenseMethod="Curtain")) == "motion"
+    # Issue #78: ARD2231-W2 dual-technology PIR reports SenseMethod=DoubleMethod.
+    assert inventory.classify_alarm_record(_cfg(SenseMethod="DoubleMethod")) == "motion"
     assert (
         inventory.classify_alarm_record(
             _cfg(SenseMethod="MultiIOTransmitterP", Level2="3")

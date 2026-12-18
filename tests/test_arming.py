@@ -642,6 +642,24 @@ def test_curtain_pir_alarm_local_start_stop_drives_motion_zone() -> None:
     assert curtain.active is True
 
 
+def test_double_method_pir_alarm_local_drives_motion_zone() -> None:
+    """Issue #78: ARD2231-W2 reports SenseMethod=DoubleMethod."""
+    tracker, _ = _tracker()
+    pir = Zone(
+        index=1,
+        name="Office PIR",
+        sense_method="DoubleMethod",
+        classification="motion",
+    )
+    engine = StateEngine({1: pir}, arming=tracker)
+    engine.begin_generation(1)
+
+    engine._apply_event(
+        _alarm(1, [0], DevType="ARD2231-W2", SenseMethod="DoubleMethod")
+    )
+    assert pir.active is True
+
+
 # -- wait_for_outcome (used by the arm controller) ---------------------------
 
 
