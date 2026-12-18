@@ -309,7 +309,7 @@ def classify_alarm_record(cfg: dict[str, str]) -> str:
 
     if sense in ("MultiIOTransmitter", "MultiIOTransmitterP"):
         return "multiio_parent" if level2 == 0 else "multiio_input"
-    if sense in {"PIRCam", "PassiveInfrared", "Curtain"}:
+    if sense in {"PIRCam", "PassiveInfrared", "Curtain", "DoubleMethod"}:
         return "motion"
     if sense == "ProRepeater":
         return "repeater"
