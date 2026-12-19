@@ -14,6 +14,7 @@ from .util import keepalive_delay, safe_int, timestamp
 
 SNAPSHOT_METHOD = "AlarmRegion.getChannelsState"
 CONFIG_GET_METHOD = "configManager.getConfig"
+ACCESSORY_STATUS_METHOD = "LowRateWPAN.getAccessoryStatus"
 
 
 class SnapshotClient:
@@ -143,8 +144,8 @@ class SnapshotClient:
                 self._close_locked()
                 raise
 
-    def read_config(self, name: str) -> Any:
-        """Read one ``configManager.getConfig`` table on the snapshot session."""
+    def _read(self, method: str, params: dict[str, Any], label: str) -> dict[str, Any]:
+        """Call one read-only method on the snapshot session."""
         with self.lock:
             try:
                 if self.transport is None:
@@ -152,17 +153,26 @@ class SnapshotClient:
                 transport = self.transport
                 if transport is None:
                     raise RuntimeError("Snapshot transport unavailable")
-                response = transport.call(
-                    CONFIG_GET_METHOD, {"name": name}, fragmented=True
-                )
+                response = transport.call(method, params, fragmented=True)
             except Exception as exc:
                 self.last_error = f"{type(exc).__name__}: {exc}"
                 self._close_locked()
                 raise
         # A refused read is an answer, not a broken session: keep it open.
         if not response.get("result"):
-            raise RuntimeError(f"{name} read failed: {response.get('error')}")
-        return (response.get("params") or {}).get("table")
+            raise RuntimeError(f"{label} read failed: {response.get('error')}")
+        return response.get("params") or {}
+
+    def read_config(self, name: str) -> Any:
+        """Read one ``configManager.getConfig`` table."""
+        return self._read(CONFIG_GET_METHOD, {"name": name}, name).get("table")
+
+    def read_accessory_status(self) -> list[Any]:
+        """Read the radio status row of every paired wireless device."""
+        status = self._read(ACCESSORY_STATUS_METHOD, {}, "Accessory status").get(
+            "Status"
+        )
+        return status if isinstance(status, list) else []
 
     def download_file(
         self,

@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.2.0] - 2026-12-19
+
+### Added
+
+- **ARD324-W2 door detector (#76)**: the magnetic contact now appears as an open/closed binary sensor, updated live (confirmed on hardware while disarmed), and the detector's ambient temperature as a **Temperature** sensor. The temperature is read at startup and on every periodic resync (every 5 minutes by default). Shock and tilt are not exposed: their ARC signals have not been identified yet.
+
 ## [1.1.6] - 2026-12-18
 
 ### Fixed

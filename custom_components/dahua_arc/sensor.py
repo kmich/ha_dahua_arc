@@ -9,8 +9,10 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
+    SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 
@@ -21,8 +23,13 @@ except ImportError:
         AddEntitiesCallback as AddConfigEntryEntitiesCallback,  # type: ignore[attr-defined]
     )
 
-from .client import ArcHub
-from .entity import DahuaArcArmStateEntity, DahuaArcEntity, root_device_info
+from .client import ArcHub, RadioDeviceInfo
+from .entity import (
+    DahuaArcArmStateEntity,
+    DahuaArcEntity,
+    radio_device_info,
+    root_device_info,
+)
 from .protocol.arming import AREA_STATES, SYSTEM_STATES, ArmArea, ArmFailure
 from .protocol.util import parse_timestamp
 
@@ -221,6 +228,11 @@ async def async_setup_entry(
         DahuaArcDiagnosticSensor(hub, entry, description)
         for description in DESCRIPTIONS
     ]
+    entities.extend(
+        DahuaArcRadioTemperature(hub, entry, device)
+        for device in hub.radio_devices.values()
+        if device.reports_temperature
+    )
     if hub.arming is not None:
         entities.append(DahuaArcSystemArmState(hub, entry))
         entities.append(DahuaArcLastArmingFailure(hub, entry))
@@ -252,6 +264,36 @@ class DahuaArcDiagnosticSensor(DahuaArcEntity, SensorEntity):
     @property
     def available(self) -> bool:
         return self.entity_description.always_available or self.hub.available
+
+
+class DahuaArcRadioTemperature(DahuaArcEntity, SensorEntity):
+    """Ambient temperature of a wireless detector, read on every resync."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    def __init__(
+        self, hub: ArcHub, entry: ConfigEntry[ArcHub], device: RadioDeviceInfo
+    ):
+        super().__init__(hub, entry)
+        self.device = device
+        self.zone = hub.zones.get(device.alarm_index)
+        self._watched_indices = frozenset({device.alarm_index})
+        self._attr_unique_id = (
+            f"{self._uid}_{device.device_key.replace(':', '_')}_temperature"
+        )
+        self._attr_device_info = radio_device_info(self._uid, device)
+
+    @property
+    def native_value(self) -> float | None:
+        return self.hub.temperatures.get(self.device.level1)
+
+    @property
+    def available(self) -> bool:
+        return (
+            self.hub.available and self.zone is not None and self.zone.online_state != 0
+        )
 
 
 def _failure_attributes(failure: ArmFailure | None) -> dict[str, object]:

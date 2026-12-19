@@ -381,6 +381,25 @@ def classify_radio_model(model: str | None) -> str | None:
     return None
 
 
+# Detectors whose SenseMethod does not say what their primary input is. The
+# ARD324 door detector reports "ShockSensor", yet its AlarmInputSourceSignal
+# Start/Stop follows the magnetic contact (#76). Matched by model so another
+# detector reporting the same SenseMethod is not mistaken for a contact.
+DETECTOR_MODEL_CLASSES = (("ARD324", "contact"),)
+
+# Models whose AmbientTemperature has been confirmed on hardware (#76).
+TEMPERATURE_MODELS = ("ARD324",)
+
+
+def classify_detector_model(model: str | None) -> str | None:
+    """Return the sensor class implied by an AirFly detector model, if any."""
+    text = (model or "").strip().upper()
+    for prefix, classification in DETECTOR_MODEL_CLASSES:
+        if text.startswith(prefix):
+            return classification
+    return None
+
+
 def record_is_peripheral_or_placeholder(
     cfg: dict[str, str], model: str | None = None
 ) -> bool:
@@ -469,6 +488,10 @@ class RadioDeviceInfo:
     @property
     def is_multiio(self) -> bool:
         return self.classification == "multiio_parent"
+
+    @property
+    def reports_temperature(self) -> bool:
+        return (self.model or "").strip().upper().startswith(TEMPERATURE_MODELS)
 
     @property
     def device_key(self) -> str:
@@ -594,7 +617,9 @@ def extract_radio_devices(
             alarm_index=alarm_index,
             name=str(cfg.get("Name") or f"ARC device {level1}"),
             sense_method=str(cfg.get("SenseMethod") or ""),
-            classification=classify_radio_model(model) or classify_alarm_record(cfg),
+            classification=classify_radio_model(model)
+            or classify_detector_model(model)
+            or classify_alarm_record(cfg),
             model=model,
             serial=serial,
             serial_hash=serial_hash,
@@ -622,6 +647,44 @@ def apply_radio_model_classes(
         changed[device.alarm_index] = zone.classification
         zone.classification = peripheral
     return changed
+
+
+def apply_detector_model_classes(
+    zones: dict[int, Zone], radio_devices: dict[int, RadioDeviceInfo]
+) -> None:
+    """Classify a detector's own Alarm[] row from its radio model."""
+    for device in radio_devices.values():
+        detector = classify_detector_model(device.model)
+        zone = zones.get(device.alarm_index)
+        if detector is not None and zone is not None:
+            zone.classification = detector
+
+
+def extract_temperatures(
+    statuses: list[Any], radio_devices: dict[int, RadioDeviceInfo]
+) -> dict[int, float]:
+    """Map Level1 -> AmbientTemperature (C) from a getAccessoryStatus reply.
+
+    Rows are matched by serial, never by list position or editable name.
+    """
+    levels = {
+        device.serial: level1
+        for level1, device in radio_devices.items()
+        if device.serial and device.reports_temperature
+    }
+    result: dict[int, float] = {}
+    for item in statuses:
+        if not isinstance(item, dict):
+            continue
+        level1 = levels.get(str(item.get("SN") or "").strip())
+        value = item.get("AmbientTemperature")
+        if (
+            level1 is not None
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+        ):
+            result[level1] = float(value)
+    return result
 
 
 def extract_service_names(response: dict[str, Any]) -> list[str]:
