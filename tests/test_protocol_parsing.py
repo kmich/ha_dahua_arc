@@ -200,6 +200,42 @@ def test_classify_radio_model(model: str | None, expected: str | None) -> None:
     assert inventory.classify_radio_model(model) == expected
 
 
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("ARD324-W2", "contact"),
+        (" ard324-w2(868s) ", "contact"),
+        ("ARD2631E-W2", None),
+        ("ARA24-W2", None),
+        (None, None),
+    ],
+)
+def test_classify_detector_model(model: str | None, expected: str | None) -> None:
+    assert inventory.classify_detector_model(model) == expected
+
+
+def test_extract_temperatures_matches_by_serial_and_model() -> None:
+    def device(level1: int, model: str, serial: str | None):
+        return inventory.RadioDeviceInfo(
+            level1, level1 - 1, "Same name", "", "", model=model, serial=serial
+        )
+
+    devices = {
+        1: device(1, "ARD2631E-W2", "PIR"),
+        2: device(2, "ARD324-W2", "DOOR"),
+        3: device(3, "ARD324-W2", "BAD"),
+        4: device(4, "ARD324-W2", None),
+    }
+    statuses = [
+        "junk",
+        {"SN": "DOOR", "Name": "Same name", "AmbientTemperature": 19.0},
+        {"SN": "PIR", "Name": "Same name", "AmbientTemperature": 18.0},
+        {"SN": "BAD", "AmbientTemperature": "n/a"},
+        {"AmbientTemperature": 5.0},
+    ]
+    assert inventory.extract_temperatures(statuses, devices) == {2: 19.0}
+
+
 def test_radio_model_overrides_a_stale_pircam_row() -> None:
     """A re-paired key fob whose row still says PIRCam is not a motion sensor."""
     records = {

@@ -500,6 +500,43 @@ async def test_radio_tamper_follows_sensor_abnormal_events(
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_ard324_contact_and_temperature_entities(hass: HomeAssistant) -> None:
+    """The ARD324 exposes its contact and temperature on one device (#76)."""
+    entry = _entry(hass)
+    hub = make_hub()
+    device = hub.radio_devices[3]
+    device.model = "ARD324-W2"
+    device.sense_method = "ShockSensor"
+    device.classification = "contact"
+    zone = hub.zones[HALL_PIRCAM]
+    zone.name = "Porta"
+    zone.sense_method = "ShockSensor"
+    zone.classification = "unclassified_physical"
+    hub.apply_radio_models()
+    hub.temperatures = {3: 19.0}
+    await _setup(hass, entry, hub)
+
+    registry = er.async_get(hass)
+    contact_id = _entity_id(hass, "binary_sensor", f"{SERIAL}_zone_{HALL_PIRCAM}")
+    assert hass.states.get(contact_id).state == STATE_OFF
+    assert hass.states.get(contact_id).attributes["device_class"] == "opening"
+    (temperature,) = [
+        entity
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if entity.unique_id.endswith("_temperature")
+    ]
+    state = hass.states.get(temperature.entity_id)
+    assert float(state.state) == 19.0
+    assert state.attributes["unit_of_measurement"] == "°C"
+    assert temperature.device_id == registry.async_get(contact_id).device_id
+
+    hub.temperatures = {}
+    hub._notify(None)
+    await hass.async_block_till_done()
+    assert hass.states.get(temperature.entity_id).state == STATE_UNKNOWN
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_wired_zone_fault_sensor_follows_sensor_abnormal_events(
     hass: HomeAssistant,
 ) -> None:

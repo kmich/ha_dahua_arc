@@ -29,11 +29,13 @@ from .protocol.inventory import (
     EventCatalog,
     InventoryRpcClient,
     RadioDeviceInfo,
+    apply_detector_model_classes,
     apply_radio_model_classes,
     classify_alarm_record,
     extract_area_zones,
     extract_arm_areas,
     extract_radio_devices,
+    extract_temperatures,
     extract_zone_area_hints,
     record_is_physical,
     redact_sensitive,
@@ -86,6 +88,9 @@ class ArcHub:
         self.area_hints: dict[int, str] = {}
         self.area_zones: dict[int, list[int]] = {}
         self.radio_devices: dict[int, RadioDeviceInfo] = {}
+        # Level1 -> ambient temperature (C) of wireless detectors reporting it.
+        self.temperatures: dict[int, float] = {}
+        self._temperature_read_failed = False
         self.event_catalog = EventCatalog()
         self._listeners: set[Callable[[set[int] | None], None]] = set()
         self._arm_listeners: set[Callable[[], None]] = set()
@@ -308,7 +313,8 @@ class ArcHub:
         return self.radio_devices.get(zone.level1)
 
     def apply_radio_models(self) -> None:
-        """Let a peripheral's radio model override a stale Alarm[] SenseMethod."""
+        """Let the radio's model override an unhelpful or stale SenseMethod."""
+        apply_detector_model_classes(self.zones, self.radio_devices)
         for idx, old in apply_radio_model_classes(
             self.zones, self.radio_devices
         ).items():
@@ -322,6 +328,26 @@ class ArcHub:
                 zone.classification,
                 old or "zone",
             )
+
+    def refresh_temperatures(self) -> None:
+        """Read detector temperatures; does nothing unless a detector has one."""
+        if self.snapshot_client is None or not any(
+            device.reports_temperature for device in self.radio_devices.values()
+        ):
+            return
+        try:
+            statuses = self.snapshot_client.read_accessory_status()
+        except LoginError:
+            raise
+        except Exception as exc:
+            # Unknown is better than a reading that silently stops updating.
+            self.temperatures = {}
+            log = _LOGGER.debug if self._temperature_read_failed else _LOGGER.warning
+            log("ARC detector temperature read failed: %s", exc)
+            self._temperature_read_failed = True
+            return
+        self._temperature_read_failed = False
+        self.temperatures = extract_temperatures(statuses, self.radio_devices)
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -423,6 +449,7 @@ class ArcHub:
             raise self.realtime.last_login_error
         if self.realtime.last_error and not self.realtime.connected:
             raise RuntimeError(self.realtime.last_error)
+        self.refresh_temperatures()
         self._periodic_thread = threading.Thread(
             target=self._periodic_loop,
             name="dahua-arc-periodic",
@@ -520,6 +547,11 @@ class ArcHub:
                 return
             except Exception as exc:
                 _LOGGER.warning("ARC periodic snapshot failed: %s", exc)
+            try:
+                self.refresh_temperatures()
+            except LoginError as exc:
+                self._handle_auth_failure(exc)
+                return
             # Keep diagnostic health entities current.
             self._notify(None)
 
@@ -606,6 +638,7 @@ class ArcHub:
                     "serial_hash": d.serial_hash,
                     "parent_level1": d.parent_level1,
                     "area_hint": d.area_hint,
+                    "temperature": self.temperatures.get(level1),
                 }
                 for level1, d in sorted(self.radio_devices.items())
             },
