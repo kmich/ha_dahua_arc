@@ -120,6 +120,13 @@ def _pulse(code: str, action: str, index: int = 2) -> dict:
     return {"Code": code, "Index": index, "Action": action, "Data": {}}
 
 
+def _join_timers() -> None:
+    """Let finished timer threads exit, so none outlives its test."""
+    for thread in threading.enumerate():
+        if isinstance(thread, threading.Timer):
+            thread.join(2)
+
+
 @pytest.mark.parametrize(
     ("code", "flag", "other"),
     [("ShockAlarm", "shock", "tilt"), ("TiltAlarm", "tilt", "shock")],
@@ -139,6 +146,7 @@ def test_detector_pulse_is_held_then_cleared(monkeypatch, code, flag, other) -> 
     engine._apply_event(_pulse(code, "Start"))
     engine._apply_event(_pulse(code, "Stop"))
     assert cleared.wait(2)
+    _join_timers()
     assert changed == [{2}, {2}]
     # The contact, and its snapshot ordering, are untouched.
     assert getattr(zone, other) is False
@@ -166,11 +174,14 @@ def test_detector_pulse_restarts_hold_and_ignores_superseded_timer() -> None:
         engine._apply_event(_pulse("TiltAlarm", "Stop"))
         engine._finish_detector_pulse(key, old_token)
         assert zone.tilt is True
-        engine._finish_detector_pulse(key, engine._pulse_off_timers[key][1])
+        timer, token = engine._pulse_off_timers[key]
+        timer.cancel()  # Finish it by hand instead of waiting out the hold.
+        engine._finish_detector_pulse(key, token)
         assert zone.tilt is False
         assert changed == [{2}, {2}]
     finally:
         engine.stop()
+        _join_timers()
 
 
 def test_new_generation_clears_detector_pulse() -> None:
