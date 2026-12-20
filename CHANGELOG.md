@@ -4,6 +4,16 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [Unreleased]
+
+### Added
+
+- **ARD324-W2 shock and tilt (#76)**: the detector now has **Shock** and **Tilt** binary sensors, driven live by the ARC's `ShockAlarm` and `TiltAlarm` events. The ARC sends these as very short pulses, so each sensor stays on for 5 seconds. Confirmed on hardware while armed Away; none were seen in tests while disarmed. They don't turn on the **Alarm** sensors.
+
+### Changed
+
+- **ARD324-W2 contact (#76)**: now also confirmed on hardware while armed.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added

@@ -537,6 +537,38 @@ async def test_ard324_contact_and_temperature_entities(hass: HomeAssistant) -> N
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_ard324_shock_and_tilt_entities(hass: HomeAssistant) -> None:
+    """Only the ARD324 gets shock and tilt sensors, driven by events (#76)."""
+    entry = _entry(hass)
+    hub = make_hub()
+    hub.radio_devices[3].model = "ARD324-W2"
+    await _setup(hass, entry, hub)
+
+    registry = er.async_get(hass)
+    for code, suffix, device_class in (
+        ("ShockAlarm", "_shock", "vibration"),
+        ("TiltAlarm", "_tilt", None),
+    ):
+        (entity,) = [
+            item
+            for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+            if item.unique_id.endswith(suffix)
+        ]
+        assert entity.entity_category is None
+        state = hass.states.get(entity.entity_id)
+        assert state.state == STATE_OFF
+        assert state.attributes.get("device_class") == device_class
+
+        hub.engine._apply_event({"Code": code, "Index": HALL_PIRCAM, "Action": "Start"})
+        await hass.async_block_till_done()
+        assert hass.states.get(entity.entity_id).state == "on"
+
+    hub.engine.begin_generation(2)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity.entity_id).state == STATE_OFF
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_wired_zone_fault_sensor_follows_sensor_abnormal_events(
     hass: HomeAssistant,
 ) -> None:

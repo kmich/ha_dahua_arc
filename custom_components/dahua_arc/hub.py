@@ -657,6 +657,8 @@ class ArcHub:
                     "tamper": z.tamper,
                     "low_power": z.low_power,
                     "sensor_fault": z.sensor_fault,
+                    "shock": z.shock,
+                    "tilt": z.tilt,
                     "last_source": z.last_source,
                     "last_action": z.last_action,
                 }

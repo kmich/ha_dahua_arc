@@ -390,6 +390,9 @@ DETECTOR_MODEL_CLASSES = (("ARD324", "contact"),)
 # Models whose AmbientTemperature has been confirmed on hardware (#76).
 TEMPERATURE_MODELS = ("ARD324",)
 
+# Models whose ShockAlarm/TiltAlarm events have been confirmed on hardware (#76).
+SHOCK_TILT_MODELS = ("ARD324",)
+
 
 def classify_detector_model(model: str | None) -> str | None:
     """Return the sensor class implied by an AirFly detector model, if any."""
@@ -492,6 +495,10 @@ class RadioDeviceInfo:
     @property
     def reports_temperature(self) -> bool:
         return (self.model or "").strip().upper().startswith(TEMPERATURE_MODELS)
+
+    @property
+    def reports_shock_and_tilt(self) -> bool:
+        return (self.model or "").strip().upper().startswith(SHOCK_TILT_MODELS)
 
     @property
     def device_key(self) -> str:
