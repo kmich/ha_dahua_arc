@@ -27,6 +27,9 @@ class Zone:
     low_power: int | None = None
     # SensorAbnormal status ("Break", ...), "" when none, None when unknown.
     sensor_fault: str | None = ""
+    # ShockAlarm/TiltAlarm pulses, held on briefly by the engine.
+    shock: bool = False
+    tilt: bool = False
     active: bool | None = None
     parent_sn: str = ""
     event_exchannel: int | None = None

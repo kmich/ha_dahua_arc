@@ -27,6 +27,11 @@ PIRCAM_EVENT_CODE = ALARM_EVENT
 PIRCAM_MOTION_HOLD_SECONDS = 5.0
 # Line/tamper faults on an input: Start/Stop with Data.Status such as "Break".
 SENSOR_FAULT_EVENT_CODE = "SensorAbnormal"
+# Detector alarms with their own event code, and the Zone flag each one drives.
+# The ARD324 sends Start and Stop within about 0.1 s (#76), so the flag is held
+# on after Stop to keep the pulse observable.
+DETECTOR_PULSE_EVENTS = {"ShockAlarm": "shock", "TiltAlarm": "tilt"}
+DETECTOR_PULSE_HOLD_SECONDS = 5.0
 
 
 class StateEngine:
@@ -62,6 +67,11 @@ class StateEngine:
         # Hold the HA motion state briefly so the pulse is observable and
         # automations cannot lose it due to event-loop coalescing.
         self._pircam_off_timers: dict[int, threading.Timer] = {}
+        # Pending shock/tilt OFF per (zone index, flag). The token tells a timer
+        # that already fired whether a newer event has replaced it.
+        self._pulse_off_timers: dict[
+            tuple[int, str], tuple[threading.Timer, object]
+        ] = {}
 
     def begin_generation(self, generation: int) -> None:
         with self.lock:
@@ -73,12 +83,20 @@ class StateEngine:
             }
             for idx in stale_faults:
                 self.zones[idx].sensor_fault = None
+            # A pulse is momentary: if its Stop was missed, it is long over.
+            stale_pulses = {
+                idx for idx, zone in self.zones.items() if zone.shock or zone.tilt
+            }
+            for idx in stale_pulses:
+                self.zones[idx].shock = self.zones[idx].tilt = False
+            self._cancel_pulse_timers()
         # Arm changes are events only; any missed while detached would leave
         # a stale arm state, so it is unknown again until the next change.
         if self.arming is not None:
             self.arming.invalidate()
-        if stale_faults and self.change_callback:
-            self.change_callback(stale_faults)
+        stale = stale_faults | stale_pulses
+        if stale and self.change_callback:
+            self.change_callback(stale)
 
     def enqueue_event(self, generation: int, event: dict[str, Any]) -> None:
         self.event_queue.put((generation, event))
@@ -178,6 +196,9 @@ class StateEngine:
             self.arming.apply_event(event)
         if code == SENSOR_FAULT_EVENT_CODE:
             self._apply_sensor_fault(event)
+            return
+        if code in DETECTOR_PULSE_EVENTS:
+            self._apply_detector_pulse(event, DETECTOR_PULSE_EVENTS[code])
             return
         # AlarmLocal is both an alarm and, for a PIRCam, its motion signal.
         if code not in (EVENT_CODE, PIRCAM_EVENT_CODE):
@@ -294,6 +315,55 @@ class StateEngine:
         if self.change_callback:
             self.change_callback({idx})
 
+    def _apply_detector_pulse(self, event: dict[str, Any], flag: str) -> None:
+        """Track a shock/tilt pulse without touching the zone's contact state."""
+        idx, action = safe_int(event.get("Index")), event.get("Action")
+        if idx is None or action not in ("Start", "Stop"):
+            return
+        key = (idx, flag)
+        with self.lock:
+            self.realtime_events_received += 1
+            zone = self.zones.get(idx)
+            if zone is None:
+                return
+            pending = self._pulse_off_timers.pop(key, None)
+            if pending is not None:
+                pending[0].cancel()
+            was_on = getattr(zone, flag)
+            if action == "Stop":
+                if was_on:
+                    token = object()
+                    timer = threading.Timer(
+                        DETECTOR_PULSE_HOLD_SECONDS,
+                        self._finish_detector_pulse,
+                        args=(key, token),
+                    )
+                    timer.daemon = True
+                    self._pulse_off_timers[key] = (timer, token)
+                    timer.start()
+                return
+            setattr(zone, flag, True)
+        if not was_on and self.change_callback:
+            self.change_callback({idx})
+
+    def _finish_detector_pulse(self, key: tuple[int, str], token: object) -> None:
+        """Turn a shock/tilt flag off once its hold has elapsed."""
+        idx, flag = key
+        with self.lock:
+            pending = self._pulse_off_timers.get(key)
+            if pending is None or pending[1] is not token:
+                return
+            del self._pulse_off_timers[key]
+            setattr(self.zones[idx], flag, False)
+        if self.change_callback:
+            self.change_callback({idx})
+
+    def _cancel_pulse_timers(self) -> None:
+        """Drop every pending shock/tilt OFF. The caller holds the lock."""
+        for timer, _token in self._pulse_off_timers.values():
+            timer.cancel()
+        self._pulse_off_timers.clear()
+
     def apply_wpan_motion(self, idx: int, active: bool, source: str) -> None:
         """Apply a validated LowRateWPAN PIR-camera alarm-state transition.
 
@@ -387,6 +457,7 @@ class StateEngine:
         with self.lock:
             timers = list(self._pircam_off_timers.values())
             self._pircam_off_timers.clear()
+            self._cancel_pulse_timers()
         for timer in timers:
             timer.cancel()
         if self.processor_thread is not None:

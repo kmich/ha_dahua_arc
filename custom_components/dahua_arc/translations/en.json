@@ -221,6 +221,16 @@
       "sensor_fault": {
         "name": "Fault"
       },
+      "shock": {
+        "name": "Shock"
+      },
+      "tilt": {
+        "name": "Tilt",
+        "state": {
+          "off": "Clear",
+          "on": "Detected"
+        }
+      },
       "alarm": {
         "name": "Alarm",
         "state": {

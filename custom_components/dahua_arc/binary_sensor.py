@@ -147,6 +147,9 @@ async def async_setup_entry(
         entities.append(DahuaArcRadioConnectivity(hub, entry, device))
         entities.append(DahuaArcRadioLowBattery(hub, entry, device))
         entities.append(DahuaArcRadioTamper(hub, entry, device))
+        if device.reports_shock_and_tilt:
+            entities.append(DahuaArcRadioShock(hub, entry, device))
+            entities.append(DahuaArcRadioTilt(hub, entry, device))
 
     _LOGGER.info(
         "Adding %s Dahua ARC binary sensors (%s primary alarm sensors, %s radio devices)",
@@ -435,3 +438,40 @@ class DahuaArcRadioTamper(DahuaArcRadioBase):
         if self.zone.sensor_fault:
             return True
         return None if self.zone.tamper is None else bool(self.zone.tamper)
+
+
+class DahuaArcRadioPulse(DahuaArcRadioBase):
+    """A detector alarm the ARC sends as a short pulse, held on for 5 seconds."""
+
+    _attr_entity_category = None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.zone.online_state != 0
+
+
+class DahuaArcRadioShock(DahuaArcRadioPulse):
+    _attr_translation_key = "shock"
+    _attr_device_class = BinarySensorDeviceClass.VIBRATION
+
+    def __init__(
+        self, hub: ArcHub, entry: ConfigEntry[ArcHub], device: RadioDeviceInfo
+    ):
+        super().__init__(hub, entry, device, "shock")
+
+    @property
+    def is_on(self) -> bool | None:
+        return None if self.zone is None else self.zone.shock
+
+
+class DahuaArcRadioTilt(DahuaArcRadioPulse):
+    _attr_translation_key = "tilt"
+
+    def __init__(
+        self, hub: ArcHub, entry: ConfigEntry[ArcHub], device: RadioDeviceInfo
+    ):
+        super().__init__(hub, entry, device, "tilt")
+
+    @property
+    def is_on(self) -> bool | None:
+        return None if self.zone is None else self.zone.tilt

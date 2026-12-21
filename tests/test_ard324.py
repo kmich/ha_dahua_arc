@@ -81,6 +81,14 @@ def test_contact_follows_events_and_temperature_is_refreshed() -> None:
                 )
                 assert _wait(lambda want=active: hub.zones[DOOR].active is want)
 
+            assert hub.radio_devices[3].reports_shock_and_tilt
+            for code, flag in (("ShockAlarm", "shock"), ("TiltAlarm", "tilt")):
+                for action in ("Start", "Stop"):
+                    arc.push_event({"Code": code, "Index": DOOR, "Action": action})
+                assert _wait(lambda flag=flag: getattr(hub.zones[DOOR], flag))
+            assert hub.zones[DOOR].active is False
+            assert not any(area.alarm for area in hub.arming.areas.values())
+
             sessions = hub.snapshot_client.connection_attempts
             reading["value"] = 21.5
             hub.refresh_temperatures()
@@ -120,5 +128,6 @@ def test_other_shock_sensor_model_is_left_alone() -> None:
             assert hub.primary_zones == {}
             assert hub.temperatures == {}
             assert STATUS_METHOD not in arc.calls
+            assert not hub.radio_devices[3].reports_shock_and_tilt
         finally:
             hub.stop()

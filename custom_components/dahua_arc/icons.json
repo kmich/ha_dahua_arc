@@ -1,4 +1,11 @@
 {
+  "entity": {
+    "binary_sensor": {
+      "tilt": {
+        "default": "mdi:angle-acute"
+      }
+    }
+  },
   "services": {
     "arm": {
       "service": "mdi:shield-lock"
