@@ -100,6 +100,15 @@ def test_record_classification() -> None:
         )
         == "motion"
     )
+    # Issue #84: ARD323-W2 door contact reports SenseMethod=DoorMagnetism. The
+    # protocol field must win over words in the user-editable name.
+    for name in ("Bedroom", "Fireplace window"):
+        assert (
+            inventory.classify_alarm_record(
+                _cfg(SenseMethod="DoorMagnetism", Name=name)
+            )
+            == "contact"
+        )
     assert (
         inventory.classify_alarm_record(
             _cfg(SenseMethod="MultiIOTransmitterP", Level2="3")
