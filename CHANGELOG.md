@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.3.1] - 2026-12-22
+
+### Fixed
+
+- **ARD323-W2 door/window contacts (#84)**: detectors reporting `SenseMethod=DoorMagnetism` are now classified as contacts instead of unclassified devices, so each gets an open/closed binary sensor, updated live. Confirmed on hardware while disarmed; not yet tested while armed.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added
