@@ -544,6 +544,27 @@ async def test_five_wrong_codes_lock_the_panel(hass: HomeAssistant) -> None:
         assert len(h.requests()) == 1
 
 
+async def test_parallel_guesses_across_panels_cannot_beat_the_lockout(
+    hass: HomeAssistant,
+) -> None:
+    async with harness(hass, options={CONF_ARM_CODE_HASH: CODE_HASH}) as h:
+        await h.call("alarm_arm_away")
+        await hass.async_block_till_done()
+        panels = (SYSTEM_UID, KITCHEN_UID, GARAGE_UID)
+        guesses = [f"{n:04d}" for n in range(20)] + [CODE]
+        results = await asyncio.gather(
+            *(
+                h.call("alarm_disarm", panels[i % len(panels)], code=guess)
+                for i, guess in enumerate(guesses)
+            ),
+            return_exceptions=True,
+        )
+        keys = [getattr(result, "translation_key", None) for result in results]
+        assert keys.count("invalid_code") == arm_code.MAX_ATTEMPTS
+        assert keys.count("invalid_code_locked") == len(guesses) - arm_code.MAX_ATTEMPTS
+        assert len(h.requests()) == 1  # only the arm reached the fake ARC
+
+
 async def test_arm_can_require_the_code_too(hass: HomeAssistant) -> None:
     options = {CONF_ARM_CODE_HASH: CODE_HASH, CONF_CODE_ARM_REQUIRED: True}
     async with harness(hass, options=options) as h:
