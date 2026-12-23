@@ -6,4 +6,6 @@ The integration connects only to the configured local ARC using CGI HTTP digest 
 
 Arm control is off by default. When enabled, Home Assistant can arm and disarm the ARC, so set a code, and treat access to Home Assistant as access to the alarm.
 
-Version 1.1.x is the supported public release line. Security fixes will be published as patch releases when feasible.
+The ARC requires its account password in every arm and disarm command. It is only base64-encoded, not encrypted, so anyone who can capture that traffic or impersonate the ARC can recover it. Use a dedicated ARC account for Home Assistant, with a password you use nowhere else.
+
+Version 1.3.x is the supported public release line. Security fixes will be published as patch releases when feasible.
