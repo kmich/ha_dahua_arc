@@ -224,6 +224,12 @@ _SENSITIVE_KEYS = {
 _SENSITIVE_KEY_FRAGMENTS = (
     "password",
     "passwd",
+    "pwd",
+    "operatorname",
+    "clientaddr",
+    "clientip",
+    "remoteaddr",
+    "remoteip",
     "secret",
     "token",
     "serial",
@@ -237,6 +243,15 @@ _SENSITIVE_KEY_FRAGMENTS = (
     "cloudid",
 )
 REDACTED = "**REDACTED**"
+
+# On these events ``Data.Name`` is whoever armed or disarmed (for example a
+# Home Assistant user's name), not a zone name.
+_OPERATOR_NAME_EVENTS = {
+    "AreaArmModeChange",
+    "GlobalAreaArmModeChange",
+    "ArmingFailure",
+    "GlobalArmingFailure",
+}
 
 
 def _key_is_sensitive(key: str) -> bool:
@@ -257,7 +272,13 @@ def redact_sensitive(value: Any, key: str | None = None) -> Any:
     if normalized_key == "operatorinfo" and isinstance(value, dict):
         return {str(k): REDACTED for k in value}
     if isinstance(value, dict):
-        return {str(k): redact_sensitive(v, str(k)) for k, v in value.items()}
+        redacted = {str(k): redact_sensitive(v, str(k)) for k, v in value.items()}
+        if str(value.get("Code")) in _OPERATOR_NAME_EVENTS:
+            for data_key in ("Data", "data"):
+                data = redacted.get(data_key)
+                if isinstance(data, dict) and "Name" in data:
+                    data["Name"] = REDACTED
+        return redacted
     if isinstance(value, list):
         return [redact_sensitive(item) for item in value]
     if isinstance(value, tuple):

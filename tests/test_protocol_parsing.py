@@ -156,6 +156,36 @@ def test_redaction_covers_credentials_contacts_and_network() -> None:
     assert redacted["OperatorInfo"] == {"Nick": inventory.REDACTED}
 
 
+def test_redaction_covers_client_addresses_and_encoded_password() -> None:
+    raw = {
+        key: "private"
+        for key in ("NetClientAddr", "clientAddress", "OperatorName", "pwd")
+    }
+    assert set(inventory.redact_sensitive(raw).values()) == {inventory.REDACTED}
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "AreaArmModeChange",
+        "GlobalAreaArmModeChange",
+        "ArmingFailure",
+        "GlobalArmingFailure",
+    ],
+)
+def test_event_catalog_hides_who_armed_but_keeps_zone_names(code: str) -> None:
+    catalog = inventory.EventCatalog()
+    zones = [{"Index": 7, "Name": "Kitchen Window"}]
+    armed = {"Code": code, "Data": {"Name": "Alex-HA", "Abnormal": zones}}
+    catalog.observe(armed)
+    catalog.observe({"Code": "AlarmLocal", "Data": {"Name": "Garden PIR"}})
+    text = json.dumps(catalog.summary())
+    assert "Alex" not in text
+    assert "Kitchen Window" in text
+    assert "Garden PIR" in text
+    assert armed["Data"]["Name"] == "Alex-HA"  # the live event is untouched
+
+
 def test_extract_radio_devices_links_repeater_children() -> None:
     records = {
         1: _cfg(SenseMethod="ProRepeater", Name="Repeater", Level1="1"),

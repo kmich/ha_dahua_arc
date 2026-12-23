@@ -165,9 +165,13 @@ async def async_setup_entry(
     if not areas:
         _LOGGER.warning("Arm control needs at least one enabled ARC area")
         return
-    entities: list[DahuaArcAlarmPanel] = [DahuaArcSystemPanel(hub, entry, areas)]
+    # One limiter for the whole ARC: separate ones would multiply the guesses.
+    limiter = arm_code.AttemptLimiter()
+    entities: list[DahuaArcAlarmPanel] = [
+        DahuaArcSystemPanel(hub, entry, areas, limiter)
+    ]
     if len(areas) > 1:
-        entities.extend(DahuaArcAreaPanel(hub, entry, area) for area in areas)
+        entities.extend(DahuaArcAreaPanel(hub, entry, area, limiter) for area in areas)
     async_add_entities(entities)
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
@@ -194,7 +198,11 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
     )
 
     def __init__(
-        self, hub: ArcHub, entry: ConfigEntry[ArcHub], areas: list[ArmArea]
+        self,
+        hub: ArcHub,
+        entry: ConfigEntry[ArcHub],
+        areas: list[ArmArea],
+        limiter: arm_code.AttemptLimiter,
     ) -> None:
         super().__init__(hub, entry)
         self._areas = areas
@@ -212,7 +220,7 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
             DEFAULT_ARM_MODES
         )
         self._force_arm = bool(entry.options.get(CONF_FORCE_ARM, DEFAULT_FORCE_ARM))
-        self._limiter = arm_code.AttemptLimiter()
+        self._limiter = limiter
         self._last_command: dict[str, Any] | None = None
         self._ha_event_seq: int | None = None
         self._ha_changed_by: str = HOME_ASSISTANT
@@ -304,17 +312,18 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
         required = self._disarm_requires_code if disarm else self._arm_requires_code
         if not required:
             return
-        locked = self._limiter.seconds_locked()
-        if locked:
-            raise _validation_error("invalid_code_locked", seconds=locked)
-        if not code:
-            raise _validation_error("code_required")
-        if not await self.hass.async_add_executor_job(
-            arm_code.verify_code, code, stored
-        ):
-            self._limiter.record_failure()
-            raise _validation_error("invalid_code")
-        self._limiter.record_success()
+        async with self._limiter.lock:
+            locked = self._limiter.seconds_locked()
+            if locked:
+                raise _validation_error("invalid_code_locked", seconds=locked)
+            if not code:
+                raise _validation_error("code_required")
+            if not await self.hass.async_add_executor_job(
+                arm_code.verify_code, code, stored
+            ):
+                self._limiter.record_failure()
+                raise _validation_error("invalid_code")
+            self._limiter.record_success()
 
     def _context_id(self) -> str:
         context = getattr(self, "_context", None)
@@ -336,20 +345,22 @@ class DahuaArcAlarmPanel(DahuaArcArmStateEntity, AlarmControlPanelEntity):
         controller = self.hub.arm_control
         if not self.available or controller is None:
             raise _error("arm_unavailable")
+        # Read the caller before waiting: a parallel call replaces the context.
+        origin = self._context_id()
+        operator_name = await self._async_operator_name()
         await self._async_check_code(code, disarm=disarm)
 
         # Already there: nothing to send, so repeated calls are idempotent.
         if all(area.raw_mode == mode for area in self._areas):
             return
 
-        operator_name = await self._async_operator_name()
         self._pending = "disarming" if disarm else "arming"
         self.async_write_ha_state()
         command = ArmCommand(
             mode=mode,
             areas=self._target,
             force=bool(force) and not disarm,
-            origin=self._context_id(),
+            origin=origin,
             operator_name=operator_name,
         )
         try:
@@ -444,9 +455,13 @@ class DahuaArcSystemPanel(DahuaArcAlarmPanel):
     _attr_name = None
 
     def __init__(
-        self, hub: ArcHub, entry: ConfigEntry[ArcHub], areas: list[ArmArea]
+        self,
+        hub: ArcHub,
+        entry: ConfigEntry[ArcHub],
+        areas: list[ArmArea],
+        limiter: arm_code.AttemptLimiter,
     ) -> None:
-        super().__init__(hub, entry, areas)
+        super().__init__(hub, entry, areas, limiter)
         self._attr_unique_id = f"{self._uid}_alarm_panel"
 
     def _panel_attributes(self) -> dict[str, Any]:
@@ -463,8 +478,14 @@ class DahuaArcAreaPanel(DahuaArcAlarmPanel):
 
     _attr_translation_key = "area_alarm_panel"
 
-    def __init__(self, hub: ArcHub, entry: ConfigEntry[ArcHub], area: ArmArea) -> None:
-        super().__init__(hub, entry, [area])
+    def __init__(
+        self,
+        hub: ArcHub,
+        entry: ConfigEntry[ArcHub],
+        area: ArmArea,
+        limiter: arm_code.AttemptLimiter,
+    ) -> None:
+        super().__init__(hub, entry, [area], limiter)
         self.area = area
         self._attr_unique_id = f"{self._uid}_area_{area.area_id}_alarm_panel"
         self._attr_translation_placeholders = {"area": area.name}

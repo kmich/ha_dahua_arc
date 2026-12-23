@@ -4,6 +4,13 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [Unreleased]
+
+### Security
+
+- **Alarm code lockout**: wrong codes sent in parallel could bypass the lockout. Codes are now checked one at a time, and all panels of an ARC share one lockout.
+- **Diagnostics**: client addresses, encoded passwords and the name of whoever armed or disarmed are now redacted. Check diagnostics files you shared from earlier versions.
+
 ## [1.3.1] - 2026-12-22
 
 ### Fixed

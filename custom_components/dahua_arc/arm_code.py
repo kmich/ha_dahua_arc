@@ -6,6 +6,7 @@ never logged; only its PBKDF2 hash is stored in the config entry options.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -69,7 +70,11 @@ def verify_code(code: str, stored: str) -> bool:
 
 
 class AttemptLimiter:
-    """Lock out after repeated wrong codes: slows guessing from a dashboard."""
+    """Lock out after repeated wrong codes: slows guessing from a dashboard.
+
+    Hold ``lock`` from the lockout check until the result is recorded.
+    Otherwise parallel guesses all pass the check before any failure counts.
+    """
 
     def __init__(
         self,
@@ -79,6 +84,7 @@ class AttemptLimiter:
         lockout: float = LOCKOUT_SECONDS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        self.lock = asyncio.Lock()
         self._max = max_attempts
         self._window = window
         self._lockout = lockout
