@@ -19,6 +19,11 @@ ends it, followed by ``AlarmClear`` Confirm whose ``Index`` is the area. No
 config table reports an alarm in progress, so alarm state is known only from
 these events: it is off once the area's arm state is known and no alarm has
 arrived since.
+
+A detector's shock or tilt alarm has its own code (``ShockAlarm``,
+``TiltAlarm``) and no ``AlarmLocal``, but the same payload and the same
+``AlarmClear`` (#76). It has only been seen while armed, so it never raises
+an alarm in a disarmed area, where no disarm would follow to end it.
 """
 
 from __future__ import annotations
@@ -49,7 +54,12 @@ ARM_EVENT_CODES = frozenset(
 ALARM_EVENT = "AlarmLocal"
 ALARM_CLEAR_EVENT = "AlarmClear"
 ALARM_CLEAR_AREA = "AlarmArea"
-TRACKED_EVENT_CODES = ARM_EVENT_CODES | {ALARM_EVENT, ALARM_CLEAR_EVENT}
+# Detector alarms sent instead of AlarmLocal, and the alarm type shown for each
+# since they carry no AlarmType.
+DETECTOR_ALARM_TYPES = {"ShockAlarm": "Shock", "TiltAlarm": "Tilt"}
+TRACKED_EVENT_CODES = (
+    ARM_EVENT_CODES | {ALARM_EVENT, ALARM_CLEAR_EVENT} | DETECTOR_ALARM_TYPES.keys()
+)
 
 DISARMED = "disarmed"
 ARMED_HOME = "armed_home"
@@ -439,8 +449,8 @@ class ArmingTracker:
         data = event.get("Data") or {}
         if not isinstance(data, dict):
             data = {}
-        if code == ALARM_EVENT:
-            self._apply_alarm(event, data)
+        if code == ALARM_EVENT or code in DETECTOR_ALARM_TYPES:
+            self._apply_alarm(event, data, DETECTOR_ALARM_TYPES.get(code))
             return
         if code == ALARM_CLEAR_EVENT:
             self._apply_alarm_clear(event, data)
@@ -511,7 +521,13 @@ class ArmingTracker:
         area.alarm = False
         area.alarm_unconfirmed = False
 
-    def _apply_alarm(self, event: dict[str, Any], data: dict[str, Any]) -> None:
+    def _apply_alarm(
+        self,
+        event: dict[str, Any],
+        data: dict[str, Any],
+        detector_type: str | None = None,
+    ) -> None:
+        """Raise an alarm; ``detector_type`` is set for shock and tilt."""
         if event.get("Action") != "Start":
             # Stop follows the input, not the alarm, which lasts until disarm.
             with self.lock:
@@ -528,29 +544,41 @@ class ArmingTracker:
         zone = {
             "zone_index": safe_int(event.get("Index")),
             "zone": str(data.get("Name") or "").strip() or None,
-            "alarm_type": data.get("AlarmType"),
+            "alarm_type": data.get("AlarmType") or detector_type,
             "at": now,
         }
         with self.lock:
             self.alarm_events_received += 1
             areas = []
+            ignored = False
             for index in indexes:
                 area = self.areas.get(safe_int(index, -1))
                 if area is None:
                     self.unknown_area_events += 1
                     continue
+                if detector_type and area.state == DISARMED:
+                    ignored = True
+                    continue
+                # A shock or tilt before the arm state is known is settled by
+                # the next table read, in case the area is disarmed.
+                unsettled = bool(detector_type) and area.raw_mode is None
                 if not area.alarm:
                     area.alarm = True
+                    area.alarm_unconfirmed = unsettled
                     area.alarm_started = now
                     area.alarm_ended = None
                     area.alarm_zones = []
-                area.alarm_unconfirmed = False
+                elif not unsettled:
+                    area.alarm_unconfirmed = False
                 if all(
-                    seen["zone_index"] != zone["zone_index"]
+                    (seen["zone_index"], seen["alarm_type"])
+                    != (zone["zone_index"], zone["alarm_type"])
                     for seen in area.alarm_zones
                 ):
                     area.alarm_zones.append({"area": area.name, **zone})
                 areas.append(area.name)
+            if ignored and not areas:
+                return
             self.last_alarm = {**zone, "areas": areas}
             if not areas:
                 return

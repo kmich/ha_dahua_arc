@@ -11,9 +11,12 @@ from typing import Any
 
 from ..vendor.dahua import DHIPTransport, const
 from ..vendor.dahua.exceptions import LoginError
-from .engine import EVENT_CODE, PIRCAM_EVENT_CODE, Reconciler, StateEngine
+from .arming import ALARM_EVENT, DETECTOR_ALARM_TYPES
+from .engine import EVENT_CODE, Reconciler, StateEngine
 from .inventory import EventCatalog
 from .util import keepalive_delay, timestamp
+
+ALARM_EVENT_CODES = {EVENT_CODE, ALARM_EVENT, *DETECTOR_ALARM_TYPES}
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -191,7 +194,7 @@ class RealtimeClient:
                         self.event_callback(event)
                     except Exception:
                         _LOGGER.exception("ARC event callback failed")
-                if event.get("Code") in (EVENT_CODE, PIRCAM_EVENT_CODE):
+                if event.get("Code") in ALARM_EVENT_CODES:
                     self.last_alarm_event_time = timestamp()
                 # Zone changes notify their own entities through the engine;
                 # health listeners only care about connection state changes.

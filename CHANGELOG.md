@@ -4,6 +4,16 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [Unreleased]
+
+### Added
+
+- **ARD323-W2 temperature (#90)**: the door/window contact now has a **Temperature** sensor, read at startup and on every periodic resync. Confirmed on hardware.
+
+### Changed
+
+- **ARD324-W2 shock and tilt (#76)**: a shock or tilt in an armed area now counts as an alarm. It turns on the **Alarm** sensors and sets the alarm panels to `triggered` until the area is disarmed or the ARC clears the alarm, so **automations that react to an alarm will now run for shock and tilt too**. The ARC was confirmed on hardware to raise these alarms while armed Away. Shock and tilt never count as alarms in a disarmed area.
+
 ## [1.3.2] - 2026-12-23
 
 ### Security

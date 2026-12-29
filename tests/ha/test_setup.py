@@ -364,6 +364,15 @@ async def test_alarm_entities_follow_alarm_events(hass: HomeAssistant) -> None:
     assert garage_state.attributes["alarm_ended"] is not None
     assert garage_state.attributes["alarm_zones"][0]["zone"] == "Garage Door"
 
+    # A shock while armed is an alarm with no AlarmLocal event (#76).
+    shock = {"Code": "ShockAlarm", "Index": HALL_PIRCAM, "Data": {"Areas": [1]}}
+    run(*arm("T"), {**shock, "Action": "Start"})
+    await hass.async_block_till_done()
+    garage_state = hass.states.get(garage)
+    assert garage_state.state == "on"
+    assert garage_state.attributes["alarm_zones"][0]["alarm_type"] == "Shock"
+    assert hass.states.get(system).state == "on"
+
     await hass.config_entries.async_unload(entry.entry_id)
     assert not hub._arm_listeners
 
