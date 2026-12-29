@@ -410,8 +410,8 @@ def classify_radio_model(model: str | None) -> str | None:
 # detector reporting the same SenseMethod is not mistaken for a contact.
 DETECTOR_MODEL_CLASSES = (("ARD324", "contact"),)
 
-# Models whose AmbientTemperature has been confirmed on hardware (#76).
-TEMPERATURE_MODELS = ("ARD324",)
+# Models whose AmbientTemperature has been confirmed on hardware (#76, #90).
+TEMPERATURE_MODELS = ("ARD323", "ARD324")
 
 # Models whose ShockAlarm/TiltAlarm events have been confirmed on hardware (#76).
 SHOCK_TILT_MODELS = ("ARD324",)

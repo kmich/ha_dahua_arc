@@ -1,4 +1,4 @@
-"""ARD324-W2 door detector: contact and temperature (#76)."""
+"""ARD324-W2 (#76) and ARD323-W2 (#90) door detectors."""
 
 from __future__ import annotations
 
@@ -49,10 +49,10 @@ def _hub(resync: float = 3600) -> ArcHub:
     return ArcHub("192.0.2.10", 80, 5000, "admin", "test-only", resync)
 
 
-def _cgi():
+def _cgi(records=RECORDS):
     return patch(
         "custom_components.dahua_arc.hub.fetch_alarm_config",
-        return_value={idx: dict(cfg) for idx, cfg in RECORDS.items()},
+        return_value={idx: dict(cfg) for idx, cfg in records.items()},
     )
 
 
@@ -87,7 +87,6 @@ def test_contact_follows_events_and_temperature_is_refreshed() -> None:
                     arc.push_event({"Code": code, "Index": DOOR, "Action": action})
                 assert _wait(lambda flag=flag: getattr(hub.zones[DOOR], flag))
             assert hub.zones[DOOR].active is False
-            assert not any(area.alarm for area in hub.arming.areas.values())
 
             sessions = hub.snapshot_client.connection_attempts
             reading["value"] = 21.5
@@ -115,6 +114,23 @@ def test_periodic_resync_refreshes_temperature() -> None:
             hub.start()
             reading["value"] = 20.0
             assert _wait(lambda: hub.temperatures == {3: 20.0})
+        finally:
+            hub.stop()
+
+
+def test_ard323_contact_reports_temperature() -> None:
+    arc = _arc(model="ARD323-W2")
+    arc.getters[STATUS_METHOD] = lambda params: {
+        "Status": [{"SN": "DOOR-SN", "AmbientTemperature": 27}]
+    }
+    hub = _hub()
+    records = {DOOR: {**RECORDS[DOOR], "SenseMethod": "DoorMagnetism"}}
+    with _cgi(records), arc.patch():
+        try:
+            hub.start()
+            assert hub.zones[DOOR].classification == "contact"
+            assert hub.temperatures == {3: 27.0}
+            assert not hub.radio_devices[3].reports_shock_and_tilt
         finally:
             hub.stop()
 

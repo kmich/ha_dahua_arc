@@ -554,6 +554,68 @@ def test_alarm_clear_ends_an_alarm_without_disarm() -> None:
     assert tracker.areas[2].alarm_ended is not None
 
 
+def _detector_alarm(code: str, action: str = "Start") -> dict[str, Any]:
+    """Shock/tilt payload of an ARD324-W2 in Office: no AlarmType (#76)."""
+    event = _alarm(2, [2], action, DevType="DoorSensor", Name="Porta")
+    del event["Data"]["AlarmType"]
+    return {**event, "Code": code}
+
+
+@pytest.mark.parametrize(
+    ("code", "alarm_type"), [("ShockAlarm", "Shock"), ("TiltAlarm", "Tilt")]
+)
+def test_shock_and_tilt_alarm_while_armed(code: str, alarm_type: str) -> None:
+    tracker, _ = _tracker()
+    tracker.apply_table({0: "D", 1: "D", 2: "T"}, tracker.watermark())
+    office = tracker.areas[2]
+    tracker.apply_event(_detector_alarm(code))
+    tracker.apply_event(_detector_alarm(code, "Stop"))
+    assert tracker.alarm_areas() == [office]
+    assert tracker.last_alarm["alarm_type"] == alarm_type
+    # The same detector's contact is a separate cause, listed as well.
+    tracker.apply_event(_alarm(2, [2], Name="Porta"))
+    tracker.apply_event(_detector_alarm(code))
+    assert [zone["alarm_type"] for zone in office.alarm_zones] == [
+        alarm_type,
+        "Intrusion",
+    ]
+    # The ARC clears it while the area stays armed.
+    tracker.apply_event(_alarm_clear(2))
+    assert office.alarm is False
+    tracker.apply_event(_detector_alarm(code))
+    assert office.alarm is True
+    tracker.apply_event(_event("AreaArmModeChange", 2, "D"))
+    assert office.alarm is False
+
+
+def test_shock_in_a_disarmed_area_is_not_an_alarm() -> None:
+    tracker, notified = _tracker()
+    tracker.apply_table({0: "T", 1: "D", 2: "D"}, tracker.watermark())
+    notified.clear()
+    tracker.apply_event(_detector_alarm("ShockAlarm"))
+    assert tracker.alarm_state() is False
+    assert tracker.last_alarm is None
+    assert notified == []
+
+
+@pytest.mark.parametrize(("mode", "alarm"), [("D", False), ("T", True)])
+def test_shock_before_arm_state_is_settled_by_the_table(mode: str, alarm: bool) -> None:
+    tracker, _ = _tracker()
+    tracker.apply_event(_detector_alarm("ShockAlarm"))
+    assert tracker.areas[2].alarm is True
+    tracker.apply_table({2: mode}, tracker.watermark())
+    assert tracker.areas[2].alarm is alarm
+
+
+def test_shock_does_not_unsettle_a_running_alarm() -> None:
+    tracker, _ = _tracker()
+    # A 24-hour zone alarm must survive a table read showing disarmed.
+    tracker.apply_event(_alarm(192, [2]))
+    tracker.apply_event(_detector_alarm("ShockAlarm"))
+    tracker.apply_table({2: "D"}, tracker.watermark())
+    assert tracker.areas[2].alarm is True
+
+
 def test_alarm_area_falls_back_to_area_info() -> None:
     tracker, _ = _tracker()
     event = _alarm(192, [1])
