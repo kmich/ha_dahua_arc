@@ -275,6 +275,46 @@ def test_extract_temperatures_matches_by_serial_and_model() -> None:
     assert inventory.extract_temperatures(statuses, devices) == {2: 19.0}
 
 
+def test_extract_temperatures_falls_back_to_a_unique_name() -> None:
+    """A device map without serials still yields readings (#92)."""
+
+    def device(level1: int, name: str, model: str, serial: str | None = None):
+        return inventory.RadioDeviceInfo(
+            level1, level1 - 1, name, "", "", model=model, serial=serial
+        )
+
+    devices = {
+        1: device(1, "Front door ", "ARD323-W2"),
+        2: device(2, "Hall", "ARD1233-W2"),
+        3: device(3, "Shared device", "ARD323-W2"),
+        4: device(4, "Shared device", "ARA24-W2"),
+        5: device(5, "Shared row", "ARD323-W2"),
+        6: device(6, "", "ARD323-W2"),
+        7: device(7, "Taken", "ARD323-W2"),
+        8: device(8, "Renamed", "ARD324-W2", "KNOWN"),
+        9: device(9, "Has serial", "ARD324-W2", "OTHER"),
+        10: device(10, "Siren", "ARA13-W2"),
+    }
+    statuses = [
+        {"SN": "A", "Name": "Front door", "AmbientTemperature": 18},
+        {"Name": "Hall", "AmbientTemperature": 21},
+        {"Name": "Shared device", "AmbientTemperature": 1},
+        {"Name": "Shared row", "AmbientTemperature": 2},
+        {"Name": "Shared row"},
+        {"Name": "", "AmbientTemperature": 3},
+        # Belongs to device 8 by serial, whatever its name says.
+        {"SN": "KNOWN", "Name": "Taken", "AmbientTemperature": 20},
+        # A device with a serial is never matched by name.
+        {"SN": "B", "Name": "Has serial", "AmbientTemperature": 4},
+        {"Name": "Siren", "AmbientTemperature": 5},
+    ]
+    assert inventory.extract_temperatures(statuses, devices) == {
+        1: 18.0,
+        2: 21.0,
+        8: 20.0,
+    }
+
+
 def test_radio_model_overrides_a_stale_pircam_row() -> None:
     """A re-paired key fob whose row still says PIRCam is not a motion sensor."""
     records = {

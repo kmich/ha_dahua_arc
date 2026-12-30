@@ -410,8 +410,8 @@ def classify_radio_model(model: str | None) -> str | None:
 # detector reporting the same SenseMethod is not mistaken for a contact.
 DETECTOR_MODEL_CLASSES = (("ARD324", "contact"),)
 
-# Models whose AmbientTemperature has been confirmed on hardware (#76, #90).
-TEMPERATURE_MODELS = ("ARD323", "ARD324")
+# Models whose AmbientTemperature has been confirmed on hardware (#76, #90, #92).
+TEMPERATURE_MODELS = ("ARD323", "ARD324", "ARD1233")
 
 # Models whose ShockAlarm/TiltAlarm events have been confirmed on hardware (#76).
 SHOCK_TILT_MODELS = ("ARD324",)
@@ -695,18 +695,39 @@ def extract_temperatures(
 ) -> dict[int, float]:
     """Map Level1 -> AmbientTemperature (C) from a getAccessoryStatus reply.
 
-    Rows are matched by serial, never by list position or editable name.
+    Rows are matched by serial, never by list position. An ARC3000H was seen
+    supplying no serials in its device map (#92), and status rows carry no short
+    address, so a device without a serial is matched by name instead. That name
+    must be unique among all devices and all rows; an ambiguous one is skipped.
     """
     levels = {
         device.serial: level1
         for level1, device in radio_devices.items()
         if device.serial and device.reports_temperature
     }
+    known_serials = {device.serial for device in radio_devices.values()} - {None}
+    device_names = Counter(device.name.strip() for device in radio_devices.values())
+    row_names = Counter(
+        str(item.get("Name") or "").strip()
+        for item in statuses
+        if isinstance(item, dict)
+    )
+    levels_by_name = {
+        name: level1
+        for level1, device in radio_devices.items()
+        if not device.serial
+        and device.reports_temperature
+        and (name := device.name.strip())
+        and device_names[name] == row_names[name] == 1
+    }
     result: dict[int, float] = {}
     for item in statuses:
         if not isinstance(item, dict):
             continue
-        level1 = levels.get(str(item.get("SN") or "").strip())
+        serial = str(item.get("SN") or "").strip()
+        level1 = levels.get(serial)
+        if level1 is None and serial not in known_serials:
+            level1 = levels_by_name.get(str(item.get("Name") or "").strip())
         value = item.get("AmbientTemperature")
         if (
             level1 is not None
