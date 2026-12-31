@@ -253,6 +253,29 @@ def test_classify_detector_model(model: str | None, expected: str | None) -> Non
     assert inventory.classify_detector_model(model) == expected
 
 
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("ARD323-W2", True),
+        ("ARD324-W2", True),
+        ("ARD1233-W2", True),
+        ("ARD1731-W2", True),
+        (" ard2231-w2 ", True),
+        ("ARA12-W2", True),
+        ("ARA13-W2", True),
+        ("ARK30T-W2", True),
+        # These report a constant 0.
+        ("ARM9A4-W2", False),
+        ("ARA24-W2", False),
+        ("ARA43-W2", False),
+        (None, False),
+    ],
+)
+def test_reports_temperature(model: str | None, expected: bool) -> None:
+    device = inventory.RadioDeviceInfo(1, 0, "Device", "", "", model=model)
+    assert device.reports_temperature is expected
+
+
 def test_extract_temperatures_matches_by_serial_and_model() -> None:
     def device(level1: int, model: str, serial: str | None):
         return inventory.RadioDeviceInfo(
@@ -293,7 +316,7 @@ def test_extract_temperatures_falls_back_to_a_unique_name() -> None:
         7: device(7, "Taken", "ARD323-W2"),
         8: device(8, "Renamed", "ARD324-W2", "KNOWN"),
         9: device(9, "Has serial", "ARD324-W2", "OTHER"),
-        10: device(10, "Siren", "ARA13-W2"),
+        10: device(10, "Repeater", "ARA43-W2"),
     }
     statuses = [
         {"SN": "A", "Name": "Front door", "AmbientTemperature": 18},
@@ -306,7 +329,7 @@ def test_extract_temperatures_falls_back_to_a_unique_name() -> None:
         {"SN": "KNOWN", "Name": "Taken", "AmbientTemperature": 20},
         # A device with a serial is never matched by name.
         {"SN": "B", "Name": "Has serial", "AmbientTemperature": 4},
-        {"Name": "Siren", "AmbientTemperature": 5},
+        {"Name": "Repeater", "AmbientTemperature": 0},
     ]
     assert inventory.extract_temperatures(statuses, devices) == {
         1: 18.0,

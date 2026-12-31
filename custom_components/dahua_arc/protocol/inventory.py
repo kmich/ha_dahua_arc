@@ -411,7 +411,18 @@ def classify_radio_model(model: str | None) -> str | None:
 DETECTOR_MODEL_CLASSES = (("ARD324", "contact"),)
 
 # Models whose AmbientTemperature has been confirmed on hardware (#76, #90, #92).
-TEMPERATURE_MODELS = ("ARD323", "ARD324", "ARD1233")
+# Every status row has the field: MultiIO modules, key fobs and repeaters report
+# a constant 0, so a model is only listed once a real reading has been seen.
+TEMPERATURE_MODELS = (
+    "ARD323",
+    "ARD324",
+    "ARD1233",
+    "ARD1731",
+    "ARD2231",
+    "ARA12",
+    "ARA13",
+    "ARK30T",
+)
 
 # Models whose ShockAlarm/TiltAlarm events have been confirmed on hardware (#76).
 SHOCK_TILT_MODELS = ("ARD324",)

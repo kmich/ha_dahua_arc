@@ -546,6 +546,23 @@ async def test_ard324_contact_and_temperature_entities(hass: HomeAssistant) -> N
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_keypad_temperature_entity(hass: HomeAssistant) -> None:
+    """A peripheral that is not a detector also gets its temperature (#92)."""
+    entry = _entry(hass)
+    hub = make_hub()
+    device = hub.radio_devices[4]
+    device.model = "ARK30T-W2"
+    device.sense_method = "LEDKeypad"
+    device.classification = "keypad"
+    hub.temperatures = {4: 12.0}
+    await _setup(hass, entry, hub)
+
+    unique_id = f"{SERIAL}_{device.device_key.replace(':', '_')}_temperature"
+    state = hass.states.get(_entity_id(hass, "sensor", unique_id))
+    assert float(state.state) == 12.0
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_ard324_shock_and_tilt_entities(hass: HomeAssistant) -> None:
     """Only the ARD324 gets shock and tilt sensors, driven by events (#76)."""
     entry = _entry(hass)

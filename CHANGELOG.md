@@ -4,6 +4,12 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.6.0] - 2026-12-31
+
+### Added
+
+- **More temperature sensors (#92)**: the ARD2231-W2 and ARD1731-W2 motion detectors, the ARA12-W2 and ARA13-W2 sirens and the ARK30T-W2 keypad now have a **Temperature** sensor, read at startup and on every periodic resync. The readings were confirmed on hardware.
+
 ## [1.5.0] - 2026-12-31
 
 ### Added
