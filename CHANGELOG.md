@@ -4,6 +4,16 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
+## [1.5.0] - 2026-12-31
+
+### Added
+
+- **ARD1233-W2 temperature (#92)**: the wireless PIR detector now has a **Temperature** sensor, read at startup and on every periodic resync.
+
+### Fixed
+
+- **Temperature sensors stuck on Unknown (#92)**: some ARCs, such as an ARC3000H-W2, don't supply the serial numbers used to match readings to detectors. Those readings are now matched by device name. If two devices share a name, their temperature stays unknown. Not yet confirmed on hardware.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

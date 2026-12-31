@@ -1,4 +1,4 @@
-"""ARD324-W2 (#76) and ARD323-W2 (#90) door detectors."""
+"""ARD324-W2 (#76) and ARD323-W2 (#90, #92) door detectors."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ RECORDS = {
 }
 
 
-def _arc(model: str = "ARD324-W2") -> FakeArc:
+def _arc(model: str = "ARD324-W2", serial: str | None = "DOOR-SN") -> FakeArc:
     return FakeArc(
         snapshot=[
             {
@@ -38,7 +38,7 @@ def _arc(model: str = "ARD324-W2") -> FakeArc:
         inventory={
             "_AirFlyDeviceMap_": {
                 "DeviceInfo": [
-                    {"ShotAddr": 3, "State": 1, "SN": "DOOR-SN", "ModelName": model}
+                    {"ShotAddr": 3, "State": 1, "SN": serial, "ModelName": model}
                 ]
             }
         },
@@ -131,6 +131,23 @@ def test_ard323_contact_reports_temperature() -> None:
             assert hub.zones[DOOR].classification == "contact"
             assert hub.temperatures == {3: 27.0}
             assert not hub.radio_devices[3].reports_shock_and_tilt
+        finally:
+            hub.stop()
+
+
+def test_temperature_without_a_serial_in_the_device_map() -> None:
+    """An ARC3000H may supply no serials; device identity must not change (#92)."""
+    arc = _arc(model="ARD323-W2", serial=None)
+    arc.getters[STATUS_METHOD] = lambda params: {
+        "Status": [{"SN": "DOOR-SN", "Name": "Porta", "AmbientTemperature": 18}]
+    }
+    hub = _hub()
+    with _cgi(), arc.patch():
+        try:
+            hub.start()
+            assert hub.temperatures == {3: 18.0}
+            assert hub.radio_devices[3].serial is None
+            assert hub.radio_devices[3].device_key == "radio:level1-3"
         finally:
             hub.stop()
 
