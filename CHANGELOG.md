@@ -4,7 +4,7 @@ All notable user-visible changes to Dahua ARC will be documented in this file.
 
 The project uses semantic versioning for release tags where practical.
 
-## [1.5.0] - 2026-12-30
+## [1.5.0] - 2026-12-31
 
 ### Added
 
